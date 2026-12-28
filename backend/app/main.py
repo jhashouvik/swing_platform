@@ -1,3 +1,5 @@
+from pathlib import Path
+import json
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .db import latest_recommendations
@@ -5,44 +7,40 @@ from .daily_job import run_scan
 from .backtest import run_backtest
 from .scan_manager import start_task, get_state
 
-app = FastAPI(title="NSE Swing Recommendation API", version="0.2.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
+app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 @app.get("/health")
-def health():
-    return {"status": "ok"}
+def health(): return {"status": "ok"}
 
 
 @app.get("/api/recommendations/latest")
 def get_latest():
     doc = latest_recommendations()
-    if not doc:
-        return {"recommendations": [], "message": "No scan has run yet."}
-    return doc
+    return doc or {"recommendations": [], "message": "No scan has run yet."}
+
+
+@app.get("/api/backtest/latest")
+def get_latest_backtest():
+    path = Path("data/latest_backtest.json")
+    if not path.exists(): return {"available": False, "message": "Run the historical backtest to populate this tab."}
+    return json.loads(path.read_text())
 
 
 @app.get("/api/tasks/status")
-def task_status():
-    return get_state()
+def task_status(): return get_state()
 
 
 @app.post("/api/recommendations/run", status_code=202)
 def run_now():
     state = start_task("scan", run_scan)
-    if not state["accepted"]:
-        raise HTTPException(status_code=409, detail="A scan or backtest is already running.")
+    if not state["accepted"]: raise HTTPException(status_code=409, detail="A scan or backtest is already running.")
     return state
 
 
 @app.post("/api/backtest/run", status_code=202)
 def backtest_now():
     state = start_task("backtest", run_backtest)
-    if not state["accepted"]:
-        raise HTTPException(status_code=409, detail="A scan or backtest is already running.")
+    if not state["accepted"]: raise HTTPException(status_code=409, detail="A scan or backtest is already running.")
     return state
