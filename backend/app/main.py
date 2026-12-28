@@ -2,8 +2,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .db import latest_recommendations
 from .daily_job import run_scan
+from .backtest import run_backtest
+from .scan_manager import start_task, get_state
 
-app = FastAPI(title="NSE Swing Recommendation API", version="0.1.0")
+app = FastAPI(title="NSE Swing Recommendation API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -11,9 +13,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
 
 @app.get("/api/recommendations/latest")
 def get_latest():
@@ -22,9 +26,23 @@ def get_latest():
         return {"recommendations": [], "message": "No scan has run yet."}
     return doc
 
-@app.post("/api/recommendations/run")
+
+@app.get("/api/tasks/status")
+def task_status():
+    return get_state()
+
+
+@app.post("/api/recommendations/run", status_code=202)
 def run_now():
-    try:
-        return run_scan()
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    state = start_task("scan", run_scan)
+    if not state["accepted"]:
+        raise HTTPException(status_code=409, detail="A scan or backtest is already running.")
+    return state
+
+
+@app.post("/api/backtest/run", status_code=202)
+def backtest_now():
+    state = start_task("backtest", run_backtest)
+    if not state["accepted"]:
+        raise HTTPException(status_code=409, detail="A scan or backtest is already running.")
+    return state

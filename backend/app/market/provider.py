@@ -1,14 +1,72 @@
+"""Yahoo Finance EOD adapter.
+
+For development only: Yahoo Finance availability, throttling and terms may vary.
+Production trading research should use a licensed NSE market-data provider.
+"""
+import time
 import pandas as pd
 import yfinance as yf
 
+
 class YahooEodProvider:
-    """Development adapter only. Replace with a licensed market-data API in production."""
     def fetch_daily(self, symbol: str, period="2y") -> pd.DataFrame:
-        ticker = symbol if symbol.startswith("^") else f"{symbol}.NS"
-        df = yf.Ticker(ticker).history(period=period, interval="1d", auto_adjust=True)
-        if df.empty:
-            return pd.DataFrame()
-        df = df.rename_axis("date").reset_index()
-        df["date"] = pd.to_datetime(df["date"]).dt.tz_localize(None)
-        df.columns = [str(c).lower().replace(" ", "_") for c in df.columns]
-        return df[["date", "open", "high", "low", "close", "volume"]].dropna()
+        result = self.fetch_many([symbol], period=period)
+        return result.get(symbol, pd.DataFrame())
+
+    def fetch_many(self, symbols: list[str], period="2y", chunk_size=50) -> dict[str, pd.DataFrame]:
+        """Download symbols in batches instead of issuing 500 serial HTTP calls."""
+        clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
+        output: dict[str, pd.DataFrame] = {}
+        for offset in range(0, len(clean), chunk_size):
+            batch = clean[offset:offset + chunk_size]
+            tickers = [f"{s}.NS" for s in batch]
+            try:
+                raw = yf.download(
+                    tickers=tickers,
+                    period=period,
+                    interval="1d",
+                    auto_adjust=True,
+                    group_by="ticker",
+                    threads=True,
+                    progress=False,
+                    timeout=25,
+                )
+            except Exception as exc:
+                print(f"Yahoo batch {offset // chunk_size + 1} failed: {exc}")
+                time.sleep(1)
+                continue
+
+            if raw is None or raw.empty:
+                time.sleep(0.5)
+                continue
+
+            for symbol, ticker in zip(batch, tickers):
+                try:
+                    if isinstance(raw.columns, pd.MultiIndex):
+                        if ticker in raw.columns.get_level_values(0):
+                            frame = raw[ticker].copy()
+                        elif ticker in raw.columns.get_level_values(-1):
+                            frame = raw.xs(ticker, axis=1, level=-1).copy()
+                        else:
+                            continue
+                    elif len(batch) == 1:
+                        frame = raw.copy()
+                    else:
+                        continue
+
+                    frame = frame.rename_axis("date").reset_index()
+                    frame.columns = [str(c).lower().replace(" ", "_") for c in frame.columns]
+                    if "adj_close" in frame.columns and "close" not in frame.columns:
+                        frame["close"] = frame["adj_close"]
+                    required = ["date", "open", "high", "low", "close", "volume"]
+                    if not all(c in frame.columns for c in required):
+                        continue
+                    frame = frame[required].dropna(subset=["open", "high", "low", "close"])
+                    frame["date"] = pd.to_datetime(frame["date"], utc=True).dt.tz_convert(None)
+                    frame = frame.sort_values("date").reset_index(drop=True)
+                    if not frame.empty:
+                        output[symbol] = frame
+                except Exception as exc:
+                    print(f"Could not parse {symbol}: {exc}")
+            time.sleep(0.5)
+        return output
