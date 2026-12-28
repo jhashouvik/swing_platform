@@ -9,7 +9,7 @@ _recommendations = _db["daily_recommendations"]
 _market_data = _db["daily_ohlcv"]
 
 _recommendations.create_index([("as_of_date", DESCENDING), ("created_at", DESCENDING)])
-_recommendations.create_index("run_id")
+_recommendations.create_index("run_id", unique=True)
 _market_data.create_index([("symbol", 1), ("date", 1)], unique=True)
 
 

@@ -12,7 +12,7 @@ Local Docker starter using FastAPI, LangGraph, OpenRouter, MongoDB, cron and Rea
 - Includes a React dashboard with cards matching the supplied example.
 
 ## Important
-The included universe CSV is a tiny sample, not the complete NIFTY 500. Populate it with current constituents before scanning.
+The scanner refreshes the symbol CSV with current NIFTY 500 constituents before scanning. Historical backtests apply current constituents to past dates, not point-in-time membership, so survivorship bias remains.
 Yahoo Finance via yfinance is unofficial and should be treated as development/test data only. For production, replace the adapter with a licensed NSE market-data provider and verify redistribution, delay, adjustment and corporate-action semantics.
 The system is research/paper-trading only. No order placement is implemented. Targets are hypotheses, not guaranteed returns. Backtest with point-in-time constituents, costs, slippage, circuit/limit constraints and paper trade before using capital.
 
@@ -58,4 +58,4 @@ docker compose run --rm worker python -m app.daily_job
 - Planned risk budget: 0.5% of capital per trade
 - Candidate count: up to 4; fewer are returned if fewer pass filters.
 
-This baseline is not a validated profitable strategy. Ranking scores are heuristic, not probabilities of profit.
+The backtest estimates round-trip costs using `BACKTEST_ROUND_TRIP_COST_BPS` (default 50 bps); replace this with broker-specific fees and slippage. It enforces the configured concurrent-position and capital limits and reports chronological 60/20/20 train/validation/test metrics. The historical universe uses current constituents, so survivorship bias remains. This baseline is not a validated profitable strategy; ranking scores are heuristic, not probabilities of profit.
