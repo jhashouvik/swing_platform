@@ -4,7 +4,8 @@ import yfinance as yf
 class YahooEodProvider:
     """Development adapter only. Replace with a licensed market-data API in production."""
     def fetch_daily(self, symbol: str, period="2y") -> pd.DataFrame:
-        df = yf.Ticker(f"{symbol}.NS").history(period=period, interval="1d", auto_adjust=True)
+        ticker = symbol if symbol.startswith("^") else f"{symbol}.NS"
+        df = yf.Ticker(ticker).history(period=period, interval="1d", auto_adjust=True)
         if df.empty:
             return pd.DataFrame()
         df = df.rename_axis("date").reset_index()

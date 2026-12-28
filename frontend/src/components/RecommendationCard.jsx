@@ -1,15 +1,30 @@
 import React from 'react';
-export default function RecommendationCard({item, rank}) {
-  const money = n => n == null ? '—' : '₹' + Number(n).toLocaleString('en-IN', {maximumFractionDigits:2});
-  return <article className="rec-card">
-    <div className="card-head"><h3>{rank}. {item.symbol}</h3><span className="score">Score {item.score}/100</span></div>
-    <div className="levels">
-      <div><label>Entry</label><strong>{money(item.entry_low)}–{money(item.entry_high)}</strong></div>
-      <div><label className="target-label">Target</label><strong>{money(item.target)}</strong></div>
-      <div><label className="stop-label">Stop loss</label><strong>{money(item.stop_loss)}</strong></div>
+import { Check, ChevronDown, Info, TrendingUp } from 'lucide-react';
+
+export default function RecommendationCard({ item, rank, advanced }) {
+  const money = value => value == null ? '—' : '₹' + Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const facts = item.technical_facts || {};
+  const reasons = [
+    facts.ema9_above_ema21 && 'EMA 9 above EMA 21',
+    facts.macd_bullish && 'Bullish MACD confirmation',
+    facts.volume_ratio >= 1.5 && 'Strong volume expansion',
+    facts.close_above_ema21 && 'Price above EMA 21'
+  ].filter(Boolean);
+  return <article className="stock-card">
+    <div className="accent"/>
+    <div className="stock-head">
+      <div><h3>{rank}. {item.symbol}</h3><span className="company-sub">NSE listed equity · Swing setup</span></div>
+      <span className="score">{Math.round(item.score)} <small>/100</small></span>
     </div>
-    <p className="explanation">{item.explanation || 'Technical filters passed; LLM explanation not available.'}</p>
-    <div className="meta">Holding period: {item.holding_period || '3–4 trading days'}</div>
-    <div className="details">RSI {item.rsi ?? '—'} · Volume {item.volume_ratio ?? '—'}x · Qty {item.quantity ?? '—'} · Allocation {money(item.estimated_allocation_inr)}</div>
+    <div className="price-grid">
+      <div><label>Signal close</label><strong>{money(item.close)}</strong></div>
+      <div className="align-right"><label>Entry zone <Info size={12}/></label><strong>{money(item.entry_low)} – {money(item.entry_high)}</strong></div>
+    </div>
+    <ul className="reasons">{(reasons.length ? reasons : ['Passed quantitative swing filters']).map((reason, index) => <li key={index}><Check size={14}/>{reason}</li>)}</ul>
+    <div className="potential"><span><TrendingUp size={15}/> Trade setup</span><b>Target {money(item.target)}</b></div>
+    <p className="explanation">{item.explanation || 'Technical momentum and trend filters passed. The setup can fail; follow the stop-loss.'}</p>
+    <div className="bottom-line"><span className="sector-tag">Swing · {item.holding_period || '3–4 days'}</span><span className="stop">Stop {money(item.stop_loss)}</span></div>
+    {advanced && <div className="advanced">RSI {item.rsi ?? '—'} · Volume {item.volume_ratio ?? '—'}× · Quantity {item.quantity ?? '—'} · Allocation {money(item.estimated_allocation_inr)}</div>}
+    <button className="expand" aria-label="More details"><ChevronDown size={17}/></button>
   </article>;
 }

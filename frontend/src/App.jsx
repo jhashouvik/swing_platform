@@ -1,50 +1,92 @@
-import React, { useEffect, useState } from 'react';
-import { RefreshCw, TrendingUp, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Sun, Activity, ShieldCheck, TrendingUp, Award } from 'lucide-react';
 import RecommendationCard from './components/RecommendationCard';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API = import.meta.env.VITE_API_URL || 'http://localhost:8001';
 
 export default function App() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [sortHigh, setSortHigh] = useState(true);
+  const [advanced, setAdvanced] = useState(false);
 
   async function load() {
     setLoading(true); setError('');
     try {
-      const r = await fetch(`${API}/api/recommendations/latest`);
-      if (!r.ok) throw new Error(`API returned ${r.status}`);
-      setData(await r.json());
+      const response = await fetch(`${API}/api/recommendations/latest`);
+      if (!response.ok) throw new Error(`API returned ${response.status}`);
+      setData(await response.json());
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }
+
   async function runScan() {
     setLoading(true); setError('');
     try {
-      const r = await fetch(`${API}/api/recommendations/run`, {method:'POST'});
-      if (!r.ok) throw new Error(await r.text());
-      setData(await r.json());
-    } catch(e) { setError(e.message); }
+      const response = await fetch(`${API}/api/recommendations/run`, { method: 'POST' });
+      if (!response.ok) {
+        let message = await response.text();
+        try { message = JSON.parse(message).detail || message; } catch {}
+        throw new Error(message);
+      }
+      setData(await response.json());
+    } catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, []);
-  const recs = data?.recommendations || [];
 
-  return <main className="shell">
-    <header className="topbar">
-      <div><div className="eyebrow">NSE 500 · SWING SCANNER</div><h1>Daily stock recommendations</h1><p>Research candidates for a 3–4 trading day holding period.</p></div>
-      <button className="refresh" onClick={runScan} disabled={loading}><RefreshCw size={16}/>{loading?'Scanning…':'Run scan'}</button>
+  useEffect(() => { load(); }, []);
+  const recommendations = data?.recommendations || [];
+  const best = [...recommendations].sort((a, b) => b.score - a.score)[0];
+  const visible = useMemo(() => recommendations
+    .filter(item => item.symbol?.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => sortHigh ? b.score - a.score : a.score - b.score),
+    [recommendations, query, sortHigh]);
+
+  return <main className="page">
+    <header className="nav">
+      <div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div>
+      <div className="nav-right"><span>Dashboard</span><span className="nav-icon"><Sun size={18}/></span><span className="avatar">SW</span></div>
     </header>
-    <section className="stats">
-      <div><span>Trading capital</span><strong>₹1,00,000</strong></div>
-      <div><span>Target per setup</span><strong>3%</strong></div>
-      <div><span>Holding period</span><strong>3–4 days</strong></div>
-      <div><span>Selected stocks</span><strong>{recs.length} / 4</strong></div>
+
+    <section className="content">
+      <div className="hero">
+        <div>
+          <div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div>
+          <h1>Daily stock intelligence</h1>
+          <p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p>
+        </div>
+        <button className="run-btn" onClick={runScan} disabled={loading}>
+          <RefreshCw size={16} className={loading ? 'spin' : ''}/>{loading ? 'Scanning…' : 'Run scan'}
+        </button>
+      </div>
+
+      <section className="metrics">
+        <div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>Qualified candidates</small></div>
+        <div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol || '—'}</strong><small>{best ? `Score ${best.score}/100` : 'Awaiting qualified setup'}</small></div>
+        <div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol || '—'}</strong><small>{best ? `Target ₹${Number(best.target).toLocaleString('en-IN')}` : 'No active setup'}</small></div>
+        <div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol || '—'}</strong><small>{best ? 'Highest ranked candidate' : 'Awaiting scan'}</small></div>
+      </section>
+
+      <section className="board">
+        <div className="toolbar">
+          <div className="tabs"><span className="tab active">3–4 Day Swing</span><button className={advanced ? 'tab' : 'tab active'} onClick={() => setAdvanced(false)}>Normal</button><button className={advanced ? 'tab active' : 'tab'} onClick={() => setAdvanced(true)}>Advanced</button></div>
+          <div className="tools">
+            <div className="search"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search stocks…"/></div>
+            <button className="icon-btn" title="Toggle advanced details" onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={17}/></button>
+            <button className="icon-btn" title="Sort by score" onClick={() => setSortHigh(!sortHigh)}><ArrowUpDown size={17}/></button>
+          </div>
+        </div>
+        <div className="caption">NIFTY 500 · Ranked by technical trend, momentum, MACD and volume confirmation <span>{data?.as_of_date || 'No scan yet'}</span></div>
+        {error && <div className="error">{error}</div>}
+        {visible.length ? <div className="cards">{visible.map((item, index) => <RecommendationCard key={item.symbol} item={item} rank={index + 1} advanced={advanced}/>)}</div> :
+          <div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2>
+            <p>{recommendations.length ? 'No stocks match your search.' : 'Refresh the complete NIFTY 500 constituent list and verify market-data access, then run a scan. The strategy will not invent picks to fill four cards.'}</p>
+            {!recommendations.length && <button className="secondary-btn" onClick={runScan} disabled={loading}><RefreshCw size={15}/> Run market scan</button>}
+          </div>}
+      </section>
+      <footer>Research only · Not investment advice · Scores are ranking heuristics, not probabilities of profit.</footer>
     </section>
-    {error && <div className="error">{error}</div>}
-    <div className="section-title"><div><TrendingUp size={18}/><h2>Top ranked candidates</h2></div><span>{data?.as_of_date || 'No scan yet'}</span></div>
-    {recs.length ? <div className="cards">{recs.map((r,i)=><RecommendationCard key={r.symbol} item={r} rank={i+1}/>)}</div> :
-      <div className="empty"><ShieldAlert size={26}/><h3>No recommendations available</h3><p>Run a scan after configuring the full NIFTY 500 universe and market-data provider. The engine will not force four picks if filters are not met.</p></div>}
-    <footer>Research only · Not investment advice · Prices and signals require independent verification.</footer>
   </main>;
 }
