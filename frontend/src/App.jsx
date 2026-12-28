@@ -72,6 +72,12 @@ export default function App() {
     .sort((a, b) => sortHigh ? b.score - a.score : a.score - b.score),
     [recommendations, query, sortHigh]);
 
+  const noResultsMessage = recommendations.length
+    ? 'No stocks match your search.'
+    : data?.qualified_count > 0
+      ? `${data.qualified_count} stocks passed the strategy filters, but this saved scan contains no displayed recommendations. Run the scan again after updating the backend, or inspect the API response.`
+      : data?.pipeline_message || 'Run a market scan to identify candidates. The engine will not manufacture four picks if filters are not met.';
+
   return <main className="page">
     <header className="nav">
       <div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div>
@@ -87,7 +93,7 @@ export default function App() {
         </button>
       </div>
       <section className="metrics">
-        <div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>Qualified candidates</small></div>
+        <div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count != null ? `${data.qualified_count} passed filters` : 'Qualified candidates'}</small></div>
         <div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol || '—'}</strong><small>{best ? `Score ${best.score}/100` : 'Awaiting qualified setup'}</small></div>
         <div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol || '—'}</strong><small>{best ? `Target ₹${Number(best.target).toLocaleString('en-IN')}` : 'No active setup'}</small></div>
         <div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol || '—'}</strong><small>{best ? 'Highest ranked candidate' : 'Awaiting scan'}</small></div>
@@ -106,8 +112,8 @@ export default function App() {
         {error && <div className="error">{error}</div>}
         <div className="caption">NIFTY 500 · Ranked by technical trend, momentum, MACD and volume confirmation <span>{data?.as_of_date || 'No scan yet'}</span></div>
         {visible.length ? <div className="cards">{visible.map((item, index) => <RecommendationCard key={item.symbol} item={item} rank={index + 1} advanced={advanced}/>)}</div> :
-          <div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2>
-            <p>{recommendations.length ? 'No stocks match your search.' : 'Run a market scan to identify candidates. The engine will not manufacture four picks when the filters are not met.'}</p>
+          <div className="empty"><ShieldCheck size={29}/><h2>{recommendations.length ? 'No matching stocks' : 'No qualified recommendations yet'}</h2>
+            <p>{noResultsMessage}</p>
             {!recommendations.length && <button className="secondary-btn" onClick={() => startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button>}
           </div>}
         {backtest && <section className="backtest-result"><h2>Historical backtest summary</h2>
