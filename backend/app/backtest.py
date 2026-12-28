@@ -1,5 +1,5 @@
 """Historical walk-forward simulation. Uses only information available on each signal date."""
-import csv, json
+import csv, json, uuid
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -170,6 +170,31 @@ def _filled(frame):
     return frame[frame["filled"]] if "filled" in frame.columns else frame
 
 
+def _daily_history(picks, executed):
+    """Every published pick by signal date, including those never filled or skipped for capital."""
+    if picks.empty:
+        return []
+    taken = {(t["signal_date"], t["symbol"]): t for t in executed}
+    days = defaultdict(list)
+    for pick in picks.to_dict(orient="records"):
+        trade = taken.get((pick["signal_date"], pick["symbol"]))
+        status = "executed" if trade else "skipped_capital" if pick["filled"] else "entry_missed"
+        row = {**pick, **(trade or {}), "status": status}
+        days[pick["signal_date"]].append({k: v for k, v in row.items() if not pd.isna(v)})
+    return [{"signal_date": date, "recommendations": rows} for date, rows in sorted(days.items())]
+
+
+def _store_in_mongo(report, days):
+    try:
+        from .db import save_backtest  # imported late: connects to MongoDB on import
+        run = {k: report[k] for k in ("created_at", "strategy", "period", "summary", "walk_forward")}
+        save_backtest({**run, "run_id": str(uuid.uuid4())}, days)
+        return f"Saved {len(days)} days to MongoDB"
+    except Exception as exc:
+        print(f"Could not save backtest to MongoDB: {exc}")
+        return f"Not saved to MongoDB: {str(exc)[:200]}"
+
+
 def _walk_forward_report(frame, limit, capital_inr, max_positions, cost_bps):
     dates = sorted(frame.signal_date.unique()) if not frame.empty else []
     if len(dates) < 20:
@@ -286,7 +311,8 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
     trades = [s for s in signals if s["filled"]]
     daily_limit = max(1, int(settings.max_recommendations))
     cost_bps = float(settings.backtest_round_trip_cost_bps)
-    daily_picks = _filled(_top_daily_trades(frame, daily_limit))
+    published = _top_daily_trades(frame, daily_limit)
+    daily_picks = _filled(published)
     portfolio_trades, rejected, final_equity = _simulate_portfolio(
         daily_picks.to_dict(orient="records"),
         settings.capital_inr,
@@ -348,6 +374,7 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
     }
     if not save:
         return report
+    report["mongo_status"] = _store_in_mongo(report, _daily_history(published, portfolio_trades))
     Path("data").mkdir(exist_ok=True)
     Path("data/latest_backtest.json").write_text(json.dumps(report, indent=2, default=str))
     return report

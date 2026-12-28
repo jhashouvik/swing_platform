@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from app.backtest import _simulate_trade, _top_daily_trades
+from app.backtest import _daily_history, _simulate_trade, _top_daily_trades
+from app.config import Settings
 from app.market.provider import YahooEodProvider, completed_bars
 
 
@@ -41,6 +42,24 @@ class StrategyTests(unittest.TestCase):
         with patch("app.market.provider.yf.download", return_value=None) as download, patch("app.market.provider.time.sleep"):
             YahooEodProvider().fetch_many(["^NSEI", "RELIANCE"])
         self.assertEqual(download.call_args.kwargs["tickers"], ["^NSEI", "RELIANCE.NS"])
+
+    def test_daily_history_keeps_unfilled_and_skipped_picks(self):
+        picks = pd.DataFrame([
+            {"signal_date": "2026-01-02", "symbol": "A", "filled": True, "entry": 100.0},
+            {"signal_date": "2026-01-02", "symbol": "B", "filled": False, "entry": float("nan")},
+            {"signal_date": "2026-01-02", "symbol": "C", "filled": True, "entry": 50.0},
+        ])
+        days = _daily_history(picks, [{"signal_date": "2026-01-02", "symbol": "A", "pnl_inr": 10}])
+        rows = days[0]["recommendations"]
+        self.assertEqual([r["status"] for r in rows], ["executed", "entry_missed", "skipped_capital"])
+        self.assertNotIn("entry", rows[1])
+
+    def test_local_mongo_uri_is_replaced_inside_docker(self):
+        docker = "mongodb://mongo:27017"
+        local = Settings(mongodb_uri="mongodb://localhost:27017", docker_mongodb_uri=docker)
+        atlas = Settings(mongodb_uri="mongodb+srv://u:p@cluster.example.net", docker_mongodb_uri=docker)
+        self.assertEqual(local.mongodb_uri, docker)
+        self.assertEqual(atlas.mongodb_uri, "mongodb+srv://u:p@cluster.example.net")
 
 
 if __name__ == "__main__":

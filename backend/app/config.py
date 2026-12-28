@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -12,6 +12,15 @@ class Settings(BaseSettings):
     holding_days: int = 4
     strategy: str = "momentum"  # momentum | pullback | breakout
     backtest_round_trip_cost_bps: float = Field(default=50, ge=0)
+    docker_mongodb_uri: str = ""  # set by docker-compose to the bundled MongoDB service
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def use_bundled_mongo_for_localhost(self):
+        # Inside a container "localhost" is the container itself, not the MongoDB service.
+        local = not self.mongodb_uri or "//localhost" in self.mongodb_uri or "//127.0.0.1" in self.mongodb_uri
+        if self.docker_mongodb_uri and local:
+            self.mongodb_uri = self.docker_mongodb_uri
+        return self
 
 settings = Settings()

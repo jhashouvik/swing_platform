@@ -34,6 +34,18 @@ def save_recommendation_run(document: dict):
     return recommendation_for_date(document["as_of_date"])
 
 
+def save_backtest(run: dict, days: list[dict]):
+    """Keep the latest backtest per strategy: one run summary and one document per signal date."""
+    runs, daily = _db["backtest_runs"], _db["backtest_recommendations"]
+    daily.create_index([("strategy", 1), ("signal_date", DESCENDING)])
+    if days:
+        daily.insert_many([{**day, "run_id": run["run_id"], "strategy": run["strategy"]} for day in days])
+    runs.insert_one(dict(run))
+    # Remove the previous run only after the new one is fully written.
+    for collection in (runs, daily):
+        collection.delete_many({"strategy": run["strategy"], "run_id": {"$ne": run["run_id"]}})
+
+
 def latest_recommendations():
     doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)])
     if not doc: return None

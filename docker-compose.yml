@@ -11,7 +11,7 @@ services:
     build: ./backend
     env_file: .env
     environment:
-      MONGODB_URI: mongodb://mongo:27017
+      DOCKER_MONGODB_URI: mongodb://mongo:27017
     depends_on:
       - mongo
     ports:
@@ -23,7 +23,7 @@ services:
     build: ./backend
     env_file: .env
     environment:
-      MONGODB_URI: mongodb://mongo:27017
+      DOCKER_MONGODB_URI: mongodb://mongo:27017
       TZ: Asia/Kolkata
     depends_on:
       - mongo
