@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     capital_inr: float = 100000
     max_recommendations: int = 4
     holding_days: int = 4
+    strategy: str = "momentum"  # momentum | pullback | breakout
     backtest_round_trip_cost_bps: float = Field(default=50, ge=0)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

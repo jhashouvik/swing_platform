@@ -8,7 +8,8 @@ export default function RecommendationCard({ item, rank, advanced }) {
     facts.ema9_above_ema21 && 'EMA 9 above EMA 21',
     facts.macd_bullish && 'Bullish MACD confirmation',
     facts.volume_ratio >= 1.5 && 'Strong volume expansion',
-    facts.close_above_ema21 && 'Price above EMA 21'
+    facts.close_above_ema21 && 'Price above EMA 21',
+    facts.above_sma200 && 'Long-term uptrend (above 200-day average)'
   ].filter(Boolean);
   return <article className="stock-card">
     <div className="accent"/>
@@ -21,7 +22,7 @@ export default function RecommendationCard({ item, rank, advanced }) {
       <div className="align-right"><label>Entry zone <Info size={12}/></label><strong>{money(item.entry_low)} – {money(item.entry_high)}</strong></div>
     </div>
     <ul className="reasons">{(reasons.length ? reasons : ['Passed quantitative swing filters']).map((reason, index) => <li key={index}><Check size={14}/>{reason}</li>)}</ul>
-    <div className="potential"><span><TrendingUp size={15}/> Trade setup</span><b>Target {money(item.target)}</b></div>
+    <div className="potential"><span><TrendingUp size={15}/> Trade setup</span><b>{item.target ? `Target ${money(item.target)}` : 'Exit after close above 5-day average'}</b></div>
     <p className="explanation">{item.explanation || 'Technical momentum and trend filters passed. The setup can fail; follow the stop-loss.'}</p>
     <div className="bottom-line"><span className="sector-tag">Swing · {item.holding_period || '3–4 days'}</span><span className="stop">Stop {money(item.stop_loss)}</span></div>
     {advanced && <div className="advanced">RSI {item.rsi ?? '—'} · Volume {item.volume_ratio ?? '—'}× · Quantity {item.quantity ?? '—'} · Allocation {money(item.estimated_allocation_inr)}</div>}

@@ -59,3 +59,21 @@ docker compose run --rm worker python -m app.daily_job
 - Candidate count: up to 4; fewer are returned if fewer pass filters.
 
 The backtest estimates round-trip costs using `BACKTEST_ROUND_TRIP_COST_BPS` (default 50 bps); replace this with broker-specific fees and slippage. It enforces the configured concurrent-position and capital limits and reports chronological 60/20/20 train/validation/test metrics. The historical universe uses current constituents, so survivorship bias remains. This baseline is not a validated profitable strategy; ranking scores are heuristic, not probabilities of profit.
+
+## Strategy selection
+
+`STRATEGY` in `.env` selects the rules used by both the live scan and the backtest.
+
+| Name | Idea | Exit |
+|---|---|---|
+| `momentum` (default) | Original trend and volume filter | +3% / -2%, 4 sessions |
+| `pullback` | Sharp 2-day dip in a long-term uptrend | Bounce above 5-day average, 2.5 ATR stop, 7 sessions |
+| `breakout` | 20-day high on volume, outperforming NIFTY | 4 ATR target, 2 ATR stop, 15 sessions |
+
+`pullback` and `breakout` are experimental and have not been validated on market data. Compare them first:
+
+```bash
+docker compose run --rm backend python -m app.research
+```
+
+Stops fill at the open on a gap, so a loss can exceed the planned risk. These strategies use current index members, so results are optimistic (survivorship bias).

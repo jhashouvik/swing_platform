@@ -4,8 +4,19 @@ For development only: Yahoo Finance availability, throttling and terms may vary.
 Production trading research should use a licensed NSE market-data provider.
 """
 import time
+from datetime import datetime, time as clock_time
+from zoneinfo import ZoneInfo
+
 import pandas as pd
 import yfinance as yf
+
+
+def completed_bars(frame, now=None):
+    """Drop today's candle until the NSE session has closed and data has settled."""
+    now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
+    if frame is None or frame.empty or now.time() >= clock_time(16, 0):
+        return frame
+    return frame[frame["date"] < pd.Timestamp(now.date())].reset_index(drop=True)
 
 
 class YahooEodProvider:

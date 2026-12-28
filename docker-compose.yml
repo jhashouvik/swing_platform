@@ -29,7 +29,8 @@ services:
       - mongo
     volumes:
       - ./backend/data:/app/data
-    command: ["sh", "-c", "echo '15 16 * * 1-5 cd /app && /usr/local/bin/python -m app.daily_job >> /var/log/scan.log 2>&1' > /etc/cron.d/swing-scan && chmod 0644 /etc/cron.d/swing-scan && crontab /etc/cron.d/swing-scan && cron -f"]
+    # cron does not inherit container variables, so export them to /etc/environment first.
+    command: ["sh", "-c", "printenv > /etc/environment && echo '15 16 * * 1-5 cd /app && /usr/local/bin/python -m app.daily_job >> /var/log/scan.log 2>&1' | crontab - && cron -f"]
 
   frontend:
     build: ./frontend

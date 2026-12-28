@@ -4,3 +4,5 @@ __pycache__/
 *.py[cod]
 node_modules/
 dist/
+backend/data/market_cache_*.pkl
+backend/data/strategy_comparison.csv

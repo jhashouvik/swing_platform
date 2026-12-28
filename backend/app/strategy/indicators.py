@@ -19,4 +19,11 @@ def calculate_indicators(df: pd.DataFrame) -> pd.DataFrame:
     x["return_5"] = x["close"].pct_change(5)
     x["return_20"] = x["close"].pct_change(20)
     x["high_20_prev"] = x["high"].shift(1).rolling(20).max()
+    x["sma_5"] = x["close"].rolling(5).mean()
+    x["sma_50"] = x["close"].rolling(50).mean()
+    x["sma_200"] = x["close"].rolling(200).mean()
+    x["rsi_2"] = ta.rsi(x["close"], length=2)
+    prev_close = x["close"].shift(1)
+    true_range = pd.concat([x["high"] - x["low"], (x["high"] - prev_close).abs(), (x["low"] - prev_close).abs()], axis=1).max(axis=1)
+    x["atr_14"] = true_range.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
     return x

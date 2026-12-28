@@ -1,8 +1,75 @@
 from .indicators import calculate_indicators
 
 
-def score_indicated_row(symbol: str, r, benchmark_return_20=None, capital_inr=100000, market_sentiment=None):
-    """Deterministic technical + market-regime score; shared by live scan and backtest."""
+STRATEGIES = ("momentum", "pullback", "breakout")
+
+
+def score_indicated_row(symbol: str, r, benchmark_return_20=None, capital_inr=100000, market_sentiment=None,
+                        strategy="momentum", benchmark_uptrend=True):
+    """Shared by live scan and backtest, so both apply identical rules."""
+    if strategy == "momentum":
+        return _score_momentum(symbol, r, benchmark_return_20, capital_inr, market_sentiment)
+    if strategy in ("pullback", "breakout"):
+        return _score_atr(symbol, r, benchmark_return_20, capital_inr, market_sentiment, strategy, benchmark_uptrend)
+    raise ValueError(f"Unknown strategy '{strategy}'; choose one of {STRATEGIES}")
+
+
+def _score_atr(symbol, r, benchmark_return_20, capital_inr, market_sentiment, strategy, benchmark_uptrend):
+    """Volatility-scaled setups. Experimental: validate with app.research before use."""
+    required = ["sma_5", "sma_50", "sma_200", "rsi_2", "atr_14", "volume_ratio", "avg_value_20",
+                "return_20", "high_20_prev"]
+    if any(k not in r or pd_is_missing(r[k]) for k in required):
+        return None
+    close, atr = float(r.close), float(r.atr_14)
+    if close < 50 or r.avg_value_20 < 100_000_000 or atr <= 0:
+        return None
+    # Long-only setups need both the market and the stock in a long-term uptrend.
+    if not benchmark_uptrend or not (close > r.sma_200 and r.sma_50 > r.sma_200):
+        return None
+    relative = float(r.return_20) - float(benchmark_return_20 or 0)
+    atr_pct = atr / close
+
+    if strategy == "pullback":
+        # Short, sharp dip inside an uptrend; exit on the bounce.
+        if r.rsi_2 >= 10 or close >= r.sma_5:
+            return None
+        score = 100 - float(r.rsi_2) * 2
+        rank = (10 - float(r.rsi_2)) + atr_pct * 100
+        stop_distance, target_distance, hold, exit_rule = 2.5 * atr, None, 7, "close_above_sma5"
+        entry_low, entry_high = close * 0.97, close * 1.01
+    else:
+        # Volume-backed 20-day breakout in a stock outperforming the index.
+        if not (close > r.high_20_prev and r.volume_ratio >= 1.8 and relative > 0):
+            return None
+        if (close - r.sma_50) > 5 * atr:  # already over-extended
+            return None
+        score = min(100.0, 70 + float(r.volume_ratio) * 3 + relative * 50)
+        rank = relative / atr_pct
+        stop_distance, target_distance, hold, exit_rule = 2.0 * atr, 4.0 * atr, 15, "target"
+        entry_low, entry_high = close * 0.99, close * 1.015
+
+    stop = entry_high - stop_distance
+    qty = max(0, min(int(capital_inr * 0.005 / stop_distance), int(capital_inr * 0.25 / entry_high)))
+    if qty <= 0 or stop <= 0:
+        return None
+    sentiment = market_sentiment or {}
+    return {
+        "symbol": symbol, "strategy": strategy, "score": round(score, 1), "rank_value": round(rank, 4),
+        "market_sentiment_score": float(sentiment.get("score", 50)), "market_regime": sentiment.get("regime", "neutral"),
+        "close": round(close, 2), "entry_low": round(entry_low, 2), "entry_high": round(entry_high, 2),
+        "target": round(entry_high + target_distance, 2) if target_distance else None,
+        "stop_loss": round(stop, 2), "stop_distance": stop_distance, "target_distance": target_distance,
+        "max_holding_days": hold, "exit_rule": exit_rule, "quantity": qty,
+        "estimated_allocation_inr": round(qty * entry_high, 2), "volume_ratio": round(float(r.volume_ratio), 2),
+        "holding_period": f"up to {hold} trading days",
+        "technical_facts": {"above_sma200": True, "rsi_2": round(float(r.rsi_2), 1),
+            "atr_pct": round(atr_pct * 100, 2), "volume_ratio": round(float(r.volume_ratio), 2),
+            "return_20_pct": round(float(r.return_20 * 100), 2), "exit_rule": exit_rule},
+    }
+
+
+def _score_momentum(symbol, r, benchmark_return_20, capital_inr, market_sentiment):
+    """Original 3% target / 2% stop momentum baseline."""
     required = ["rsi_14", "ema_9", "ema_21", "sma_20", "macd_line", "macd_hist",
                 "macd_signal", "volume_ratio", "avg_value_20", "return_5", "return_20"]
     if any(k not in r or pd_is_missing(r[k]) for k in required):
@@ -39,7 +106,10 @@ def score_indicated_row(symbol: str, r, benchmark_return_20=None, capital_inr=10
     if qty <= 0:
         return None
     return {
-        "symbol": symbol, "score": round(score, 1), "technical_score": round(technical_score, 1),
+        "symbol": symbol, "strategy": "momentum", "score": round(score, 1),
+        # The score saturates and ties often, so break ties on strength per unit of volatility, not symbol name.
+        "rank_value": round(float(r.return_20) / max(float(r.atr_14) / close, 0.005), 4) if "atr_14" in r and not pd_is_missing(r.atr_14) else 0.0,
+        "technical_score": round(technical_score, 1),
         "market_sentiment_score": sentiment_score, "market_regime": (market_sentiment or {}).get("regime", "neutral"),
         "close": round(close, 2), "entry_low": round(entry_low, 2), "entry_high": round(entry_high, 2),
         "target": round(target, 2), "stop_loss": round(stop, 2), "quantity": qty,
@@ -60,7 +130,9 @@ def pd_is_missing(value):
         return True
 
 
-def evaluate_symbol(symbol: str, raw, benchmark_return_20=None, capital_inr=100000, market_sentiment=None):
+def evaluate_symbol(symbol: str, raw, benchmark_return_20=None, capital_inr=100000, market_sentiment=None,
+                    strategy="momentum", benchmark_uptrend=True):
     if raw is None or len(raw) < 60:
         return None
-    return score_indicated_row(symbol, calculate_indicators(raw).iloc[-1], benchmark_return_20, capital_inr, market_sentiment)
+    return score_indicated_row(symbol, calculate_indicators(raw).iloc[-1], benchmark_return_20, capital_inr, market_sentiment,
+                               strategy, benchmark_uptrend)

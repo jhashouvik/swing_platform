@@ -1,7 +1,8 @@
 import csv, uuid
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
-from .market.provider import YahooEodProvider
+from .market.provider import YahooEodProvider, completed_bars
 from .market.universe_sync import refresh_nifty500
 from .strategy.engine import evaluate_symbol
 from .agents.graph import build_graph
@@ -21,6 +22,8 @@ def run_scan(progress_callback=None):
     progress = progress_callback or update_progress
     scan_date = india_today()
     existing = recommendation_for_date(scan_date)
+    if existing and existing.get("provisional") and datetime.now(ZoneInfo("Asia/Kolkata")).time() >= time(16, 0):
+        existing = None
     if existing:
         progress(1, 1, f"Today's recommendations are locked ({scan_date}); returning the original daily set.")
         existing["daily_locked"] = True
@@ -41,6 +44,18 @@ def run_scan(progress_callback=None):
     benchmark = provider.fetch_daily("^NSEI")
     bank = provider.fetch_daily("^NSEBANK")
     vix = provider.fetch_daily("^INDIAVIX")
+    now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    market = {s: completed_bars(f, now) for s, f in market.items()}
+    benchmark, bank, vix = (completed_bars(f, now) for f in (benchmark, bank, vix))
+    if benchmark.empty:
+        raise RuntimeError("NIFTY 50 benchmark data is unavailable.")
+    last_session = benchmark["date"].iloc[-1]
+    # A symbol without the latest candle would produce a signal from stale prices.
+    market = {s: f for s, f in market.items() if not f.empty and f["date"].iloc[-1] >= last_session}
+    if len(market) < 400:
+        raise RuntimeError(f"Only {len(market)} symbols have data for {last_session:%Y-%m-%d}; try again later.")
+    close = benchmark["close"]
+    benchmark_uptrend = len(close) >= 200 and bool(close.iloc[-1] > close.tail(200).mean())
     benchmark_return = None
     if not benchmark.empty and len(benchmark) >= 21:
         benchmark_return = float(benchmark["close"].iloc[-1] / benchmark["close"].iloc[-21] - 1)
@@ -49,13 +64,14 @@ def run_scan(progress_callback=None):
     qualified = []
     for index, symbol in enumerate(symbols, start=1):
         try:
-            candidate = evaluate_symbol(symbol, market.get(symbol), benchmark_return, settings.capital_inr, sentiment)
+            candidate = evaluate_symbol(symbol, market.get(symbol), benchmark_return, settings.capital_inr, sentiment,
+                                        settings.strategy, benchmark_uptrend)
             if candidate: qualified.append(candidate)
         except Exception as exc:
             print(f"Skipping {symbol}: {exc}")
         if index % 25 == 0 or index == len(symbols):
             progress(index, len(symbols), f"Evaluated {index}/{len(symbols)} symbols; {len(qualified)} qualified")
-    qualified.sort(key=lambda x: x["score"], reverse=True)
+    qualified.sort(key=lambda x: (x["score"], x["rank_value"]), reverse=True)
     selected = qualified[:settings.max_recommendations]
     try:
         graph_result = build_graph().invoke({"candidates": selected, "market_context": str(sentiment)})
@@ -77,7 +93,8 @@ def run_scan(progress_callback=None):
         "universe": "NIFTY 500", "universe_count": len(symbols), "market_data_count": len(market),
         "qualified_count": len(qualified), "selected_count": len(selected), "capital_inr": settings.capital_inr,
         "market_sentiment": sentiment, "recommendations": recommendations,
-        "selection_count": len(recommendations), "daily_locked": True, "status": "research_only",
+        "selection_count": len(recommendations), "daily_locked": True,
+        "strategy": settings.strategy, "provisional": now.time() < time(16, 0), "status": "research_only",
         "pipeline_message": f"{len(qualified)} passed filters; {len(recommendations)} daily candidates published.",
         "disclaimer": "Research candidates only; not investment advice or guaranteed returns."
     }

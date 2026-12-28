@@ -1,0 +1,41 @@
+import unittest
+from datetime import datetime
+
+import pandas as pd
+
+from app.backtest import _simulate_trade, _top_daily_trades
+from app.market.provider import completed_bars
+
+
+def bars(rows):
+    return pd.DataFrame(rows, columns=["open", "high", "low", "close", "sma_5"])
+
+
+class StrategyTests(unittest.TestCase):
+    def test_ties_are_broken_by_strength_not_symbol_order(self):
+        frame = pd.DataFrame([
+            {"signal_date": "2026-01-02", "symbol": "AAA", "score": 90, "rank_value": 1},
+            {"signal_date": "2026-01-02", "symbol": "ZZZ", "score": 90, "rank_value": 5},
+        ])
+        self.assertEqual(_top_daily_trades(frame, 1).symbol.tolist(), ["ZZZ"])
+
+    def test_bounce_exit_fills_at_following_open(self):
+        x = bars([[100, 101, 99, 100, 102], [100, 101, 99, 100, 102], [101, 104, 100, 103, 101], [104, 105, 103, 104, 102]])
+        candidate = {"strategy": "pullback", "entry_low": 97, "entry_high": 101, "stop_distance": 5,
+                     "target_distance": None, "max_holding_days": 7, "exit_rule": "close_above_sma5"}
+        entry, exit_price, index, reason, stop_pct = _simulate_trade(x, 0, candidate, 4)
+        self.assertEqual((entry, exit_price, index, reason, stop_pct), (100.0, 104.0, 3, "signal_exit", 0.05))
+
+    def test_missed_entry_zone_is_not_filled(self):
+        x = bars([[100, 101, 99, 100, 100], [110, 111, 109, 110, 100]])
+        candidate = {"strategy": "momentum", "entry_low": 99, "entry_high": 101}
+        self.assertIsNone(_simulate_trade(x, 0, candidate, 4))
+
+    def test_unfinished_session_is_dropped(self):
+        frame = pd.DataFrame({"date": pd.to_datetime(["2026-01-01", "2026-01-02"])})
+        self.assertEqual(len(completed_bars(frame, datetime(2026, 1, 2, 11, 0))), 1)
+        self.assertEqual(len(completed_bars(frame, datetime(2026, 1, 2, 16, 15))), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
