@@ -9,7 +9,7 @@ _recommendations = _db["daily_recommendations"]
 _market_data = _db["daily_ohlcv"]
 
 _recommendations.create_index([("as_of_date", DESCENDING), ("created_at", DESCENDING)])
-_recommendations.create_index("as_of_date", unique=True)
+_recommendations.create_index("run_id")
 _market_data.create_index([("symbol", 1), ("date", 1)], unique=True)
 
 
@@ -18,13 +18,19 @@ def india_today():
 
 
 def recommendation_for_date(as_of_date):
-    doc = _recommendations.find_one({"as_of_date": as_of_date})
+    doc = _recommendations.find_one({"as_of_date": as_of_date}, sort=[("created_at", DESCENDING)])
     if doc: doc.pop("_id", None)
     return doc
 
 
 def save_recommendation_run(document: dict):
-    _recommendations.update_one({"as_of_date": document["as_of_date"]}, {"$setOnInsert": document}, upsert=True)
+    # Reuse the latest same-day document so existing databases with historical
+    # duplicate scan rows do not fail while creating a new unique index.
+    existing = _recommendations.find_one({"as_of_date": document["as_of_date"]}, sort=[("created_at", DESCENDING)])
+    if existing:
+        _recommendations.update_one({"_id": existing["_id"]}, {"$set": document})
+    else:
+        _recommendations.insert_one(document)
     return recommendation_for_date(document["as_of_date"])
 
 
