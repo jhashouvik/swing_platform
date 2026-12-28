@@ -6,9 +6,10 @@ _db = _client[settings.mongodb_database]
 _recommendations = _db["daily_recommendations"]
 _market_data = _db["daily_ohlcv"]
 
-_recommendations.create_index([("as_of_date", DESCENDING)])
+_recommendations.create_index([("as_of_date", DESCENDING), ("created_at", DESCENDING)])
 _recommendations.create_index("run_id", unique=True)
 _market_data.create_index([("symbol", 1), ("date", 1)], unique=True)
+
 
 def save_recommendation_run(document: dict):
     _recommendations.update_one(
@@ -17,8 +18,13 @@ def save_recommendation_run(document: dict):
         upsert=True
     )
 
+
 def latest_recommendations():
-    doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING)])
+    # Multiple scans on the same date share as_of_date. Sorting by date alone
+    # can return an older empty run; created_at must be the tie-breaker.
+    doc = _recommendations.find_one(
+        sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)]
+    )
     if not doc:
         return None
     doc.pop("_id", None)
