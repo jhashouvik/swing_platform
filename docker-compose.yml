@@ -1,0 +1,44 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "27017:27017"
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+    depends_on:
+      - mongo
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./backend/data:/app/data
+
+  worker:
+    build: ./backend
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      TZ: Asia/Kolkata
+    depends_on:
+      - mongo
+    volumes:
+      - ./backend/data:/app/data
+    command: ["sh", "-c", "echo '15 16 * * 1-5 cd /app && /usr/local/bin/python -m app.daily_job >> /var/log/scan.log 2>&1' > /etc/cron.d/swing-scan && chmod 0644 /etc/cron.d/swing-scan && crontab /etc/cron.d/swing-scan && cron -f"]
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_URL: http://localhost:8001
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+
+volumes:
+  mongo_data:
