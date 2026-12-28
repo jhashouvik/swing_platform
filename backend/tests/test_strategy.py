@@ -1,10 +1,11 @@
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 import pandas as pd
 
 from app.backtest import _simulate_trade, _top_daily_trades
-from app.market.provider import completed_bars
+from app.market.provider import YahooEodProvider, completed_bars
 
 
 def bars(rows):
@@ -35,6 +36,11 @@ class StrategyTests(unittest.TestCase):
         frame = pd.DataFrame({"date": pd.to_datetime(["2026-01-01", "2026-01-02"])})
         self.assertEqual(len(completed_bars(frame, datetime(2026, 1, 2, 11, 0))), 1)
         self.assertEqual(len(completed_bars(frame, datetime(2026, 1, 2, 16, 15))), 2)
+
+    def test_index_tickers_get_no_nse_suffix(self):
+        with patch("app.market.provider.yf.download", return_value=None) as download, patch("app.market.provider.time.sleep"):
+            YahooEodProvider().fetch_many(["^NSEI", "RELIANCE"])
+        self.assertEqual(download.call_args.kwargs["tickers"], ["^NSEI", "RELIANCE.NS"])
 
 
 if __name__ == "__main__":
