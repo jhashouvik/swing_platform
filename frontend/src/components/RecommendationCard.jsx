@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, ChevronDown, Info, TrendingUp } from 'lucide-react';
+import { cleanExplanation, keyRisk } from './explanation';
 
 export default function RecommendationCard({ item, rank, advanced, closeDate }) {
   const whole = value => {
@@ -28,7 +29,7 @@ export default function RecommendationCard({ item, rank, advanced, closeDate }) 
     </div>
     <ul className="reasons">{(reasons.length ? reasons : ['Passed quantitative swing filters']).map((reason, index) => <li key={index}><Check size={14}/>{reason}</li>)}</ul>
     <div className="potential"><span><TrendingUp size={15}/> Trade setup</span><b>{item.target ? `Target ${money(item.target)}` : 'Exit after close above 5-day average'}</b></div>
-    <p className="explanation">{item.explanation || 'Technical momentum and trend filters passed. The setup can fail; follow the stop-loss.'}</p>
+    <p className="explanation">{cleanExplanation(item.explanation) || 'Technical momentum and trend filters passed.'} <b>Key risk: {keyRisk(item)}.</b></p>
     <div className="bottom-line"><span className="sector-tag">Swing · {item.holding_period || '3–4 days'}</span><span className="stop">Stop {money(item.stop_loss)}</span></div>
     {advanced && <div className="advanced">RSI {whole(item.rsi)} · Volume {whole(item.volume_ratio)}× · Quantity {whole(item.quantity)} · Allocation {money(item.estimated_allocation_inr)}</div>}
     <button className="expand" aria-label="More details"><ChevronDown size={17}/></button>

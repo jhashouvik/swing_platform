@@ -26,9 +26,9 @@ def explain_candidates(state: ScanState):
     explained = []
     for item in candidates:
         prompt = (
-            "Explain this quantitative swing-trade candidate in 2 concise sentences. "
+            "Say why this stock qualified, in one sentence of at most 25 words. "
             "Use only supplied facts. Do not alter or invent entry, target, stop, score, "
-            "quantity, price, or expected return. State that the setup can fail. "
+            "quantity, price, or expected return. Do not repeat prices or quantity, and add no disclaimer. "
             f"Candidate JSON: {item}"
         )
         try:
