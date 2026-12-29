@@ -27,8 +27,10 @@ export default function IndexTicker({ api }) {
         <span className={trend}>{{ up: '▲', down: '▼', flat: '■' }[trend]} {number(item.change)} ({number(item.change_pct)}%)</span>
       </span>;
     })}
-    <small>as of {new Date(`${data.items[0].date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · checked {time} · may be delayed</small>
   </div>;
   // Two identical groups make the scroll loop without a gap.
-  return <div className="ticker" aria-label="Market indices"><div className="ticker-track">{group(0)}{group(1)}</div></div>;
+  return <>
+    <div className="ticker" aria-label="Market indices"><div className="ticker-track">{group(0)}{group(1)}</div></div>
+    <div className="ticker-note">Index values as of {new Date(`${data.items[0].date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · checked {time} · may be delayed</div>
+  </>;
 }

@@ -28,8 +28,10 @@ table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-tra
 .ticker-track{display:flex;width:max-content;animation:ticker-scroll 30s linear infinite}
 .ticker:hover .ticker-track{animation-play-state:paused}
 .ticker-group{display:flex;align-items:center;justify-content:space-around;gap:48px;min-width:100vw;padding:11px 24px}
-.ticker-item{display:flex;gap:10px;align-items:center}.ticker small{color:#999;font-size:12px}
+.ticker-item{display:flex;gap:10px;align-items:center}
+.ticker-note{max-width:1390px;margin:0 auto;padding:7px 32px 0;text-align:right;color:#a29b94;font-size:12px}
 .ticker .up{color:#1f8a4c;font-weight:700}.ticker .down{color:#c0362c;font-weight:700}.ticker .flat{color:#777}
 .ticker-empty{padding:11px 24px;color:#999;text-align:center}
 @keyframes ticker-scroll{to{transform:translateX(-50%)}}
+@media(max-width:680px){.ticker-note{padding:6px 14px 0}}
 @media(prefers-reduced-motion:reduce){.ticker-track{animation:none;width:auto;overflow-x:auto}.ticker-group[aria-hidden="true"]{display:none}}
