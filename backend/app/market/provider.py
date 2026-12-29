@@ -24,7 +24,7 @@ class YahooEodProvider:
         result = self.fetch_many([symbol], period=period)
         return result.get(symbol, pd.DataFrame())
 
-    def fetch_many(self, symbols: list[str], period="2y", chunk_size=50) -> dict[str, pd.DataFrame]:
+    def fetch_many(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
         """Download symbols in batches instead of issuing 500 serial HTTP calls."""
         clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
         output: dict[str, pd.DataFrame] = {}
@@ -37,7 +37,7 @@ class YahooEodProvider:
                     tickers=tickers,
                     period=period,
                     interval="1d",
-                    auto_adjust=True,
+                    auto_adjust=auto_adjust,
                     group_by="ticker",
                     threads=True,
                     progress=False,

@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .db import latest_recommendations
 from .daily_job import run_scan
 from .backtest import run_backtest
+from .tracker import build_tracker, signal_cutoff
 from .scan_manager import start_task, get_state
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0")
@@ -18,7 +19,14 @@ def health(): return {"status": "ok"}
 @app.get("/api/recommendations/latest")
 def get_latest():
     doc = latest_recommendations()
-    return doc or {"recommendations": [], "message": "No scan has run yet."}
+    if not doc:
+        return {"recommendations": [], "message": "No scan has run yet."}
+    return {**doc, "signal_date": signal_cutoff(doc)}
+
+
+@app.get("/api/tracker")
+def get_tracker():
+    return build_tracker()
 
 
 @app.get("/api/backtest/latest")

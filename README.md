@@ -81,3 +81,10 @@ Stops fill at the open on a gap, so a loss can exceed the planned risk. These st
 ## Recent and open trades
 
 The backtest tab lists the last 10 trading sessions with each pick's status (waiting for entry, holding, target hit, stop hit, sold). Performance totals include a signal only after its full holding period has passed, so quick stop-outs from the last few days do not skew them.
+
+## Dates and the Tracker
+
+- A set of picks is built from one day's closing prices (the signal date) and is meant for the next session. One set is published per signal date and never overwritten. The worker runs at 16:15 IST on weekdays.
+- The **Tracker** tab follows every saved pick: bought only if the next open is inside the entry zone, then target, stop or time limit. If both target and stop fall inside one daily candle, the stop is assumed.
+- The tracker is not an alerting or order system and prices can be delayed. Place stop and target orders with your broker.
+- The tracker uses the levels on the card. The backtest sets target and stop from the actual fill price, so its levels differ slightly.

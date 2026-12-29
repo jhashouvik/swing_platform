@@ -17,21 +17,26 @@ def india_today():
     return datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%Y-%m-%d")
 
 
-def recommendation_for_date(as_of_date):
-    doc = _recommendations.find_one({"as_of_date": as_of_date}, sort=[("created_at", DESCENDING)])
-    if doc: doc.pop("_id", None)
-    return doc
+def recommendation_history(limit=60):
+    cursor = _recommendations.find({}, {"_id": 0}).sort([("as_of_date", DESCENDING), ("created_at", DESCENDING)])
+    return list(cursor.limit(limit))
 
 
 def save_recommendation_run(document: dict):
-    # Reuse the latest same-day document so existing databases with historical
-    # duplicate scan rows do not fail while creating a new unique index.
-    existing = _recommendations.find_one({"as_of_date": document["as_of_date"]}, sort=[("created_at", DESCENDING)])
-    if existing:
-        _recommendations.update_one({"_id": existing["_id"]}, {"$set": document})
-    else:
-        _recommendations.insert_one(document)
-    return recommendation_for_date(document["as_of_date"])
+    """One set per signal date. A published set is never overwritten."""
+    key = {"signal_date": document["signal_date"]}
+    _recommendations.update_one(key, {"$setOnInsert": document}, upsert=True)
+    return _recommendations.find_one(key, {"_id": 0})
+
+
+def saved_outcomes():
+    return {(d["signal_date"], d["symbol"]): d for d in _db["trade_outcomes"].find({}, {"_id": 0})}
+
+
+def save_outcomes(items: list[dict]):
+    for item in items:
+        _db["trade_outcomes"].update_one({"signal_date": item["signal_date"], "symbol": item["symbol"]},
+                                         {"$setOnInsert": dict(item)}, upsert=True)
 
 
 def save_backtest(run: dict, days: list[dict]):

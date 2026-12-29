@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, ChevronDown, Info, TrendingUp } from 'lucide-react';
 
-export default function RecommendationCard({ item, rank, advanced }) {
+export default function RecommendationCard({ item, rank, advanced, closeDate }) {
   const whole = value => {
     if (value == null) return '—';
     const rounded = Math.round(Number(value));
@@ -23,7 +23,7 @@ export default function RecommendationCard({ item, rank, advanced }) {
       <span className="score">{Math.round(item.score)} <small>/100</small></span>
     </div>
     <div className="price-grid">
-      <div><label>Signal close</label><strong>{money(item.close)}</strong></div>
+      <div><label>{closeDate ? `Close on ${closeDate}` : 'Signal close'}</label><strong>{money(item.close)}</strong></div>
       <div className="align-right"><label>Entry zone <Info size={12}/></label><strong>{money(item.entry_low)} – {money(item.entry_high)}</strong></div>
     </div>
     <ul className="reasons">{(reasons.length ? reasons : ['Passed quantitative swing filters']).map((reason, index) => <li key={index}><Check size={14}/>{reason}</li>)}</ul>

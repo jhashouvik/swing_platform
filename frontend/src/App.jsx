@@ -39,6 +39,51 @@ function RecentDays({ days }) {
   });
 }
 
+const trackerLabel = t => ({
+  waiting: 'Waiting for next open', entry_missed: 'Not bought', open: `Holding · day ${t.days_held} of ${t.hold_days}`,
+  exit_due: 'Sell at next open', target: 'Target hit', stop_loss: 'Stop loss hit', signal_exit: 'Sold on bounce',
+  time_exit: 'Sold: time limit', price_adjusted: 'Check split / bonus', no_data: 'Price unavailable',
+}[t.status] || t.status);
+const exact = value => value == null ? '—' : `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const shortDay = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+function nextStep(t) {
+  if (t.status === 'waiting') return `Buy only if it opens between ${exact(t.entry_low)} and ${exact(t.entry_high)}`;
+  if (t.status === 'entry_missed') return `Skip: opened outside the range on ${shortDay(t.entry_date)}`;
+  if (t.status === 'exit_due') return 'Sell at the next open';
+  if (t.status === 'open') {
+    if (t.days_held >= t.hold_days) return 'Last day: sell before the close';
+    if (t.to_stop_pct < 0.5) return 'Close to stop loss';
+    if (t.to_target_pct != null && t.to_target_pct < 0.5) return 'Close to target';
+    return 'Hold with target and stop in place';
+  }
+  if (t.exit_date) return `Closed on ${shortDay(t.exit_date)} at ${exact(t.exit)}`;
+  return '—';
+}
+
+function Tracker({ data, error }) {
+  const [view, setView] = useState('active');
+  if (!data) return <p className="note">{error || 'Checking prices for your past picks…'}</p>;
+  const active = t => ['waiting', 'open', 'exit_due'].includes(t.status);
+  const rows = data.items.filter(t => view === 'all' || (view === 'active' ? active(t) : !active(t)));
+  const s = data.summary;
+  return <section className="backtest-result">
+    <p className="note">{data.market_open ? 'Market open · refreshes every minute' : 'Market closed'} · checked {new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Prices can be delayed, so place the stop loss and target with your broker.</p>
+    {error && <div className="error">{error}</div>}
+    <div className="backtest-grid">{[['Holding', s.open], ['Waiting to buy', s.waiting], ['Target hit', s.target_hit], ['Stop loss hit', s.stop_hit], ['Win rate (closed)', s.win_rate_pct == null ? '—' : `${s.win_rate_pct}%`]].map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div>
+    <div className="tabs filter">{[['active', 'Active'], ['closed', 'Closed'], ['all', 'All']].map(([key, label]) => <button key={key} className={view === key ? 'tab active' : 'tab'} onClick={() => setView(key)}>{label}</button>)}</div>
+    {rows.length === 0 ? <p className="note">Nothing to show here yet.</p> : <div className="table-wrap"><table>
+      <thead><tr><th>Picked</th><th>Symbol</th><th>Status</th><th>Buy price</th><th>Last price</th><th>Target</th><th>Stop</th><th>Net return</th><th>What to do</th></tr></thead>
+      <tbody>{rows.map(t => <tr key={`${t.signal_date}-${t.symbol}`}>
+        <td>{shortDay(t.signal_date)}</td><td><b>{t.symbol}</b></td>
+        <td><span className={`badge ${active(t) ? 'live' : t.status}`}>{trackerLabel(t)}</span></td>
+        <td>{exact(t.entry)}</td><td>{exact(t.last_price)}</td><td>{exact(t.target)}</td><td>{exact(t.stop_loss)}</td>
+        <td className={t.pnl_pct == null ? '' : t.pnl_pct < 0 ? 'loss' : 'gain'}>{t.pnl_pct == null ? '—' : `${formatNetReturn(t.pnl_pct)}%`}</td>
+        <td>{nextStep(t)}</td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
 export default function App() {
   const [data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState('');
   const [sortHigh,setSortHigh]=useState(true),[advanced,setAdvanced]=useState(false),[task,setTask]=useState(null),[backtest,setBacktest]=useState(null),[tab,setTab]=useState('recommendations');
@@ -54,6 +99,21 @@ export default function App() {
     catch(e){setError(e.message);setLoading(false);}
   }
   useEffect(()=>{load();},[]);
+  const [tracker,setTracker]=useState(null),[trackerError,setTrackerError]=useState('');
+  useEffect(()=>{
+    if(tab!=='tracker')return;
+    let timer,stopped=false;
+    async function refresh(){
+      let open=true;
+      try{const response=await fetch(`${API}/api/tracker`);if(!response.ok)throw new Error('Could not load the tracker. Check the backend logs.');
+        const payload=await response.json();open=payload.market_open;if(!stopped){setTracker(payload);setTrackerError('');}}
+      catch(e){if(!stopped)setTrackerError(e.message);}
+      // keep checking slowly after hours, so it picks up the next session by itself
+      if(!stopped)timer=setTimeout(refresh,open?60000:300000);
+    }
+    refresh();
+    return()=>{stopped=true;clearTimeout(timer);};
+  },[tab,data?.signal_date]);
   useEffect(()=>{
     if(!task?.running)return;
     const timer=setInterval(async()=>{try{const response=await fetch(`${API}/api/tasks/status`);const status=await response.json();setTask(status);setLoading(Boolean(status.running));
@@ -69,12 +129,12 @@ export default function App() {
     <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div><button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button></div>
       {sentiment&&<section className="sentiment"><div><small>MARKET-AWARE ENGINE</small><b>{sentiment.regime?.replaceAll('_',' ').toUpperCase()} · {formatWhole(sentiment.score)}/100</b></div><span>Breadth {formatWhole(sentiment.breadth_pct)}%</span><span>NIFTY 20D {formatWhole(sentiment.nifty_20d_return_pct)}%</span><span>Bank 20D {formatWhole(sentiment.bank_20d_return_pct)}%</span><span>India VIX {formatWhole(sentiment.india_vix)}</span></section>}
       <section className="metrics"><div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count??0} passed filters</small></div><div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol||'—'}</strong><small>{best? `Score ${formatWhole(best.score)}/100`:'Awaiting qualified setup'}</small></div><div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol||'—'}</strong><small>{best?(best.target?`Target ₹${formatWhole(best.target)}`:'Exit on bounce'):'No active setup'}</small></div><div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol||'—'}</strong><small>{best?'Highest ranked candidate':'Awaiting scan'}</small></div></section>
-      <section className="board"><div className="toolbar"><div className="tabs"><button className={tab==='recommendations'?'tab active':'tab'} onClick={()=>setTab('recommendations')}>Recommendations</button>{tab==='recommendations'&&<button className={advanced?'tab toggled':'tab'} aria-pressed={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced</button>}<button className={tab==='backtest'?'tab active':'tab'} onClick={()=>setTab('backtest')}>Backtest</button></div>
+      <section className="board"><div className="toolbar"><div className="tabs"><button className={tab==='recommendations'?'tab active':'tab'} onClick={()=>setTab('recommendations')}>Recommendations</button>{tab==='recommendations'&&<button className={advanced?'tab toggled':'tab'} aria-pressed={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced</button>}<button className={tab==='tracker'?'tab active':'tab'} onClick={()=>setTab('tracker')}>Tracker</button><button className={tab==='backtest'?'tab active':'tab'} onClick={()=>setTab('backtest')}>Backtest</button></div>
         <div className="tools">{tab==='recommendations'&&<><div className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stocks…"/></div><button className="icon-btn" title="Toggle advanced details" onClick={()=>setAdvanced(!advanced)}><SlidersHorizontal size={17}/></button><button className="icon-btn" title="Sort by score" onClick={()=>setSortHigh(!sortHigh)}><ArrowUpDown size={17}/></button></>}<button className="icon-btn" title="Run historical backtest" onClick={()=>{setTab('backtest');startTask('/api/backtest/run');}} disabled={loading}><FlaskConical size={17}/></button></div></div>
         {task?.running&&<div className="task-status"><b>{task.task==='backtest'?'Historical backtest':'Market scan'}:</b> {task.message} <span>{task.progress}/{task.total||'—'}</span></div>}{error&&<div className="error">{error}</div>}
-        {tab==='recommendations'?<><div className="caption">NIFTY 500 · Technical + market regime scoring <span>{data?.as_of_date||'No scan yet'} · {data?.daily_locked?'Daily set locked':''}</span></div>
-          {visible.length?<div className="cards">{visible.map((item,index)=><RecommendationCard key={item.symbol} item={item} rank={index+1} advanced={advanced}/>)}</div>:<div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2><p>{data?.pipeline_message||'Run a market scan. Repeated scans on the same India date return the same saved set.'}</p><button className="secondary-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button></div>}</>
-        :<section className="backtest-result"><div className="backtest-heading"><h2>Historical backtest · up to {backtest?.recommendations_per_date||4} picks per date</h2><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>
+        {tab==='recommendations'?<><div className="caption">NIFTY 500 · Technical + market regime scoring <span>{data?.signal_date?`Based on the ${formatDay(data.signal_date)} close · buy in the next session`:'No scan yet'}</span></div>
+          {visible.length?<div className="cards">{visible.map((item,index)=><RecommendationCard key={item.symbol} item={item} rank={index+1} advanced={advanced} closeDate={shortDay(data?.signal_date)}/>)}</div>:<div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2><p>{data?.pipeline_message||'Run a market scan. A new set is published once after each market close.'}</p><button className="secondary-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button></div>}</>
+        :tab==='tracker'?<Tracker data={tracker} error={trackerError}/>:<section className="backtest-result"><div className="backtest-heading"><h2>Historical backtest · up to {backtest?.recommendations_per_date||4} picks per date</h2><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>
           {backtest?<><p className="note">Strategy: <b>{backtest.strategy||'momentum'}</b> · {backtest.period} of data · after {formatWhole(backtest.round_trip_cost_bps)} bps costs{backtest.data_as_of&&<> · prices up to <b>{formatDay(backtest.data_as_of)}</b></>}</p>
             {backtest.stats_through&&<p className="note">The totals below include signals up to {formatDay(backtest.stats_through)}. Newer picks are listed further down and counted once their holding period ends.</p>}
             <div className="backtest-grid">{[['Total return','total_return_pct','%'],['Win rate','win_rate_pct','%'],['Avg per trade','average_return_pct','%'],['Profit factor','profit_factor',''],['Trades','trades','']].map(([label,key,unit])=>{const value=backtest.summary?.[key];const signed=key==='total_return_pct'||key==='average_return_pct';return <div key={key}><small>{label}</small><b className={signed&&value!=null?(value<0?'loss':'gain'):''}>{value==null?'—':`${key==='profit_factor'||key==='average_return_pct'?formatNetReturn(value):formatWhole(value)}${unit}`}</b></div>;})}</div>
