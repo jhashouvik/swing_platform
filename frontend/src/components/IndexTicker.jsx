@@ -1,0 +1,34 @@
+import React, { useEffect, useState } from 'react';
+
+const number = value => Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function IndexTicker({ api }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let timer, stopped = false;
+    async function refresh() {
+      try {
+        const response = await fetch(`${api}/api/indices`);
+        if (response.ok) { const payload = await response.json(); if (!stopped) setData(payload); }
+      } catch { /* keep the last values and try again */ }
+      if (!stopped) timer = setTimeout(refresh, 60000);
+    }
+    refresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [api]);
+
+  if (!data?.items?.length) return <div className="ticker ticker-empty">Index values are not available yet.</div>;
+  const time = new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const group = copy => <div className="ticker-group" aria-hidden={copy > 0}>
+    {data.items.map(item => {
+      const trend = item.change > 0 ? 'up' : item.change < 0 ? 'down' : 'flat';
+      return <span className="ticker-item" key={item.name}>
+        <b>{item.name}</b><span>{number(item.value)}</span>
+        <span className={trend}>{{ up: '▲', down: '▼', flat: '■' }[trend]} {number(item.change)} ({number(item.change_pct)}%)</span>
+      </span>;
+    })}
+    <small>as of {new Date(`${data.items[0].date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · checked {time} · may be delayed</small>
+  </div>;
+  // Two identical groups make the scroll loop without a gap.
+  return <div className="ticker" aria-label="Market indices"><div className="ticker-track">{group(0)}{group(1)}</div></div>;
+}

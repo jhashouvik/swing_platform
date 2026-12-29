@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .db import latest_recommendations
 from .daily_job import run_scan
 from .backtest import run_backtest
+from .market.indices import index_quotes
 from .tracker import build_tracker, signal_cutoff
 from .scan_manager import start_task, get_state
 
@@ -22,6 +23,10 @@ def get_latest():
     if not doc:
         return {"recommendations": [], "message": "No scan has run yet."}
     return {**doc, "signal_date": signal_cutoff(doc)}
+
+
+@app.get("/api/indices")
+def get_indices(): return index_quotes()
 
 
 @app.get("/api/tracker")

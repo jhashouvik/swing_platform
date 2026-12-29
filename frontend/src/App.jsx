@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Sun, Activity, ShieldCheck, TrendingUp, Award, FlaskConical } from 'lucide-react';
 import RecommendationCard from './components/RecommendationCard';
+import IndexTicker from './components/IndexTicker';
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8001';
 const formatWhole = value => {
   if (value == null) return '—';
@@ -126,6 +127,7 @@ export default function App() {
   const visible=useMemo(()=>recommendations.filter(x=>x.symbol?.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sortHigh?b.score-a.score:a.score-b.score),[recommendations,query,sortHigh]);
   const sentiment=data?.market_sentiment;
   return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div><div className="nav-right"><span>Dashboard</span><span className="nav-icon"><Sun size={18}/></span><span className="avatar">SW</span></div></header>
+    <IndexTicker api={API}/>
     <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div><button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button></div>
       {sentiment&&<section className="sentiment"><div><small>MARKET-AWARE ENGINE</small><b>{sentiment.regime?.replaceAll('_',' ').toUpperCase()} · {formatWhole(sentiment.score)}/100</b></div><span>Breadth {formatWhole(sentiment.breadth_pct)}%</span><span>NIFTY 20D {formatWhole(sentiment.nifty_20d_return_pct)}%</span><span>Bank 20D {formatWhole(sentiment.bank_20d_return_pct)}%</span><span>India VIX {formatWhole(sentiment.india_vix)}</span></section>}
       <section className="metrics"><div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count??0} passed filters</small></div><div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol||'—'}</strong><small>{best? `Score ${formatWhole(best.score)}/100`:'Awaiting qualified setup'}</small></div><div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol||'—'}</strong><small>{best?(best.target?`Target ₹${formatWhole(best.target)}`:'Exit on bounce'):'No active setup'}</small></div><div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol||'—'}</strong><small>{best?'Highest ranked candidate':'Awaiting scan'}</small></div></section>
