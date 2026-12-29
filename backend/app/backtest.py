@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
 from .config import settings
-from .market.provider import YahooEodProvider
+from .market.provider import YahooEodProvider, completed_bars
 from .strategy.indicators import calculate_indicators
 from .strategy.engine import STRATEGIES, score_indicated_row
 from .scan_manager import update_progress
@@ -25,16 +25,43 @@ def _resolve_exit(bar, stop, target):
     return None
 
 
+def _exit_levels(entry, candidate):
+    """Stop and target for a fill at `entry`; target is None for bounce exits."""
+    if candidate["strategy"] == "momentum":
+        return entry * .98, entry * 1.03
+    target = entry + candidate["target_distance"] if candidate["target_distance"] else None
+    return entry - candidate["stop_distance"], target
+
+
+def _recent_days(signals, dates, limit, cost_bps, count=10):
+    """Published picks for the latest sessions, including open trades and days with no pick."""
+    frame = pd.DataFrame(signals)
+    picks = _top_daily_trades(frame, limit).to_dict(orient="records") if not frame.empty else []
+    keys = ["symbol", "status", "entry_low", "entry_high", "entry_date", "entry", "stop", "target",
+            "exit_date", "exit", "pnl_pct", "days_held", "hold_days"]
+    days = []
+    for date in reversed(dates[-count:]):
+        day = pd.Timestamp(date).strftime("%Y-%m-%d")
+        rows = []
+        for pick in (p for p in picks if p["signal_date"] == day):
+            row = {k: pick[k] for k in keys if k in pick and not pd.isna(pick[k])}
+            if "pnl_pct" in row:
+                row["pnl_pct"] = round(row["pnl_pct"] - cost_bps / 100, 3)
+            rows.append(row)
+        days.append({"signal_date": day, "picks": rows})
+    return days
+
+
 def _simulate_trade(x, i, candidate, holding_days):
     """Simulate a signal on row i, entering at the next open. Returns None if the entry zone is missed."""
     entry = float(x.iloc[i + 1]["open"])
     if not candidate["entry_low"] <= entry <= candidate["entry_high"]:
         return None
+    stop, target = _exit_levels(entry, candidate)
+    target = float("inf") if target is None else target
     if candidate["strategy"] == "momentum":
-        target, stop, hold, exit_rule = entry * 1.03, entry * .98, holding_days, "target"
+        hold, exit_rule = holding_days, "target"
     else:
-        stop = entry - candidate["stop_distance"]
-        target = entry + candidate["target_distance"] if candidate["target_distance"] else float("inf")
         hold, exit_rule = candidate["max_holding_days"], candidate["exit_rule"]
     last_j = min(i + hold, len(x) - 1)
     for j in range(i + 1, last_j + 1):
@@ -45,7 +72,12 @@ def _simulate_trade(x, i, candidate, holding_days):
         # A closing-price signal can only be acted on at the following open.
         if exit_rule == "close_above_sma5" and j < len(x) - 1 and float(bar["close"]) > float(bar["sma_5"]):
             return entry, float(x.iloc[j + 1]["open"]), j + 1, "signal_exit", (entry - stop) / entry
-    return entry, float(x.iloc[last_j]["close"]), last_j, "time_exit", (entry - stop) / entry
+    last = x.iloc[last_j]
+    reason = "time_exit"
+    if i + hold > len(x) - 1:  # holding period not over yet
+        bounced = exit_rule == "close_above_sma5" and float(last["close"]) > float(last["sma_5"])
+        reason = "exit_due" if bounced else "open"
+    return entry, float(last["close"]), last_j, reason, (entry - stop) / entry
 
 
 def _top_daily_trades(frame, limit):
@@ -178,7 +210,12 @@ def _daily_history(picks, executed):
     days = defaultdict(list)
     for pick in picks.to_dict(orient="records"):
         trade = taken.get((pick["signal_date"], pick["symbol"]))
-        status = "executed" if trade else "skipped_capital" if pick["filled"] else "entry_missed"
+        if trade:
+            status = "executed"
+        elif not pick.get("matured", True):
+            status = pick["status"]  # still open or waiting for entry
+        else:
+            status = "skipped_capital" if pick["filled"] else "entry_missed"
         row = {**pick, **(trade or {}), "status": status}
         days[pick["signal_date"]].append({k: v for k, v in row.items() if not pd.isna(v)})
     return [{"signal_date": date, "recommendations": rows} for date, rows in sorted(days.items())]
@@ -243,6 +280,8 @@ def load_market_data(progress, period):
     vix = provider.fetch_daily("^INDIAVIX", period=period)
     if benchmark.empty:
         raise RuntimeError("NIFTY 50 benchmark data is unavailable.")
+    market = {s: completed_bars(f) for s, f in market.items()}
+    benchmark, bank, vix = (completed_bars(f) for f in (benchmark, bank, vix))
     return {"symbols": symbols, "market": market, "benchmark": benchmark, "bank": bank, "vix": vix}
 
 
@@ -276,30 +315,41 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
     for symbol, x in indexed.items():
         x = x.reset_index()
         next_available = 60
-        for i in range(60, len(x) - holding_days):
+        for i in range(60, len(x)):
             if i < next_available: continue
             row, date = x.iloc[i], pd.Timestamp(x.iloc[i]["date"])
             sentiment = sentiment_by_date.get(date, {"score": 50, "regime": "neutral"})
             candidate = score_indicated_row(symbol, row, benchmark_returns.get(date), settings.capital_inr, sentiment,
                                             strategy, uptrend_by_date.get(date, False))
             if not candidate: continue
-            entry_date = pd.Timestamp(x.iloc[i + 1]["date"]).strftime("%Y-%m-%d")
+            hold = candidate.get("max_holding_days") or holding_days
+            day = date.strftime("%Y-%m-%d")
             record = {
-                "symbol": symbol, "signal_date": date.strftime("%Y-%m-%d"), "entry_date": entry_date,
+                "symbol": symbol, "signal_date": day,
                 "score": candidate["score"], "rank_value": candidate["rank_value"],
                 "market_sentiment_score": sentiment["score"], "market_regime": sentiment["regime"],
+                "entry_low": candidate["entry_low"], "entry_high": candidate["entry_high"], "hold_days": hold,
+                # Only finished holding windows count in the statistics; newer ones would skew them.
+                "matured": i + hold <= len(x) - 1,
             }
+            if i == len(x) - 1:
+                signals.append({**record, "filled": False, "status": "awaiting_entry", "entry_date": day, "exit_date": day})
+                continue
+            entry_date = pd.Timestamp(x.iloc[i + 1]["date"]).strftime("%Y-%m-%d")
+            record["entry_date"] = entry_date
             result = _simulate_trade(x, i, candidate, holding_days)
             if result is None:
                 # Keep unfilled signals: they still occupy one of the day's published picks.
-                signals.append({**record, "filled": False, "exit_date": entry_date})
+                signals.append({**record, "filled": False, "status": "entry_missed", "exit_date": entry_date})
                 continue
             entry, exit_price, exit_index, reason, stop_pct = result
+            stop, target = _exit_levels(entry, candidate)
             gross_return_pct = (exit_price / entry - 1) * 100
             signals.append({
-                **record, "filled": True,
+                **record, "filled": True, "status": reason, "days_held": exit_index - i,
                 "exit_date": pd.Timestamp(x.iloc[exit_index]["date"]).strftime("%Y-%m-%d"),
                 "entry": round(entry, 2), "exit": round(exit_price, 2), "stop_pct": round(stop_pct, 5),
+                "stop": round(stop, 2), "target": round(target, 2) if target else None,
                 "pnl_pct": round(gross_return_pct, 3), "gross_pnl_pct": round(gross_return_pct, 3),
                 "exit_reason": reason,
             })
@@ -307,8 +357,9 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         completed += 1
         if completed % 25 == 0 or completed == len(indexed): progress(completed, len(indexed), f"Backtested {completed}/{len(indexed)} symbols; {len(signals)} signals")
 
-    frame = pd.DataFrame(signals)
-    trades = [s for s in signals if s["filled"]]
+    finished = [s for s in signals if s["matured"]]
+    frame = pd.DataFrame(finished)
+    trades = [s for s in finished if s["filled"]]
     daily_limit = max(1, int(settings.max_recommendations))
     cost_bps = float(settings.backtest_round_trip_cost_bps)
     published = _top_daily_trades(frame, daily_limit)
@@ -353,6 +404,9 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         "market_data_count": len(market),
         "recommendations_per_date": daily_limit,
         "round_trip_cost_bps": cost_bps,
+        "data_as_of": pd.Timestamp(all_dates[-1]).strftime("%Y-%m-%d") if all_dates else None,
+        "stats_through": max((s["signal_date"] for s in finished), default=None),
+        "recent_days": _recent_days(signals, all_dates, daily_limit, cost_bps),
         "assumptions": {
             "signal": "Signal and market sentiment calculated at each historical close using only that date's data",
             "universe_selection": "Current constituents are applied to historical dates; survivorship bias is present",
@@ -374,7 +428,7 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
     }
     if not save:
         return report
-    report["mongo_status"] = _store_in_mongo(report, _daily_history(published, portfolio_trades))
+    report["mongo_status"] = _store_in_mongo(report, _daily_history(_top_daily_trades(pd.DataFrame(signals), daily_limit), portfolio_trades))
     Path("data").mkdir(exist_ok=True)
     Path("data/latest_backtest.json").write_text(json.dumps(report, indent=2, default=str))
     return report

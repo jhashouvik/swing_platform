@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from app.backtest import _daily_history, _simulate_trade, _top_daily_trades
+from app.backtest import _daily_history, _recent_days, _simulate_trade, _top_daily_trades
 from app.config import Settings
 from app.market.provider import YahooEodProvider, completed_bars
 
@@ -60,6 +60,19 @@ class StrategyTests(unittest.TestCase):
         atlas = Settings(mongodb_uri="mongodb+srv://u:p@cluster.example.net", docker_mongodb_uri=docker)
         self.assertEqual(local.mongodb_uri, docker)
         self.assertEqual(atlas.mongodb_uri, "mongodb+srv://u:p@cluster.example.net")
+
+    def test_unfinished_trade_is_reported_open(self):
+        x = bars([[100, 101, 99, 100, 100], [100, 101, 99, 100.5, 100], [100, 102, 99, 101, 100]])
+        candidate = {"strategy": "momentum", "entry_low": 99, "entry_high": 101}
+        _, exit_price, index, reason, _ = _simulate_trade(x, 0, candidate, 4)
+        self.assertEqual((exit_price, index, reason), (101.0, 2, "open"))
+
+    def test_recent_days_include_days_without_picks(self):
+        signals = [{"symbol": "A", "signal_date": "2026-01-02", "score": 90, "status": "open", "pnl_pct": 1.0}]
+        days = _recent_days(signals, pd.to_datetime(["2026-01-02", "2026-01-05"]), 4, 50)
+        self.assertEqual([d["signal_date"] for d in days], ["2026-01-05", "2026-01-02"])
+        self.assertEqual(days[0]["picks"], [])
+        self.assertEqual(days[1]["picks"][0]["pnl_pct"], 0.5)
 
 
 if __name__ == "__main__":

@@ -20,3 +20,6 @@
 table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-transform:capitalize}
 .backtest-result .loss{color:#c0362c}.backtest-result .gain{color:#2f7d54}
 @media(max-width:680px){.price-grid strong{font-size:15px}}
+.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:13px;background:#f1efec;color:#555}
+.badge.live{background:#eaf1fd;color:#1d55a5}.badge.target{background:#e7f4ec;color:#2f7d54}.badge.stop_loss{background:#fdecea;color:#c0362c}
+.date-result table{table-layout:fixed;min-width:980px}.date-result th:nth-child(2){width:25%}

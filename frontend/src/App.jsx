@@ -9,6 +9,36 @@ const formatWhole = value => {
 };
 const formatNetReturn = value => value == null ? '—' : Number(value).toFixed(2);
 
+const statusLabel = t => ({
+  awaiting_entry: 'Waiting for next open', entry_missed: 'Not bought: opened outside range',
+  open: `Holding · day ${t.days_held} of ${t.hold_days}`, exit_due: 'Sell at next open',
+  target: 'Target hit', stop_loss: 'Stop loss hit', signal_exit: 'Sold on bounce', time_exit: 'Sold: time limit',
+}[t.status] || t.status);
+const isLive = t => ['awaiting_entry', 'open', 'exit_due'].includes(t.status);
+const formatDay = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const price = value => value == null ? '—' : `₹${formatWhole(value)}`;
+
+function RecentDays({ days }) {
+  if (!days) return <p className="note">Run the backtest again to see recent and open trades.</p>;
+  return days.map(day => {
+    const live = day.picks.filter(isLive).length;
+    return <div className="date-result" key={day.signal_date}>
+      <h4>Picked on {formatDay(day.signal_date)}{day.picks.length > 0 && ` · ${live} open · ${day.picks.length - live} closed`}</h4>
+      {day.picks.length === 0 ? <p className="note">No stock qualified on this day.</p> :
+      <div className="table-wrap"><table>
+        <thead><tr><th>Symbol</th><th>Status</th><th>Buy price</th><th>Target</th><th>Stop</th><th>Sell / last price</th><th>Net return</th></tr></thead>
+        <tbody>{day.picks.map(t => <tr key={t.symbol}>
+          <td>{t.symbol}</td>
+          <td><span className={`badge ${isLive(t) ? 'live' : t.status}`}>{statusLabel(t)}</span></td>
+          <td>{t.entry != null ? price(t.entry) : `${price(t.entry_low)} – ${price(t.entry_high)}`}</td>
+          <td>{price(t.target)}</td><td>{price(t.stop)}</td><td>{price(t.exit)}</td>
+          <td className={t.pnl_pct == null ? '' : t.pnl_pct < 0 ? 'loss' : 'gain'}>{t.pnl_pct == null ? '—' : `${formatNetReturn(t.pnl_pct)}%${isLive(t) ? ' so far' : ''}`}</td>
+        </tr>)}</tbody>
+      </table></div>}
+    </div>;
+  });
+}
+
 export default function App() {
   const [data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState('');
   const [sortHigh,setSortHigh]=useState(true),[advanced,setAdvanced]=useState(false),[task,setTask]=useState(null),[backtest,setBacktest]=useState(null),[tab,setTab]=useState('recommendations');
@@ -45,11 +75,12 @@ export default function App() {
         {tab==='recommendations'?<><div className="caption">NIFTY 500 · Technical + market regime scoring <span>{data?.as_of_date||'No scan yet'} · {data?.daily_locked?'Daily set locked':''}</span></div>
           {visible.length?<div className="cards">{visible.map((item,index)=><RecommendationCard key={item.symbol} item={item} rank={index+1} advanced={advanced}/>)}</div>:<div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2><p>{data?.pipeline_message||'Run a market scan. Repeated scans on the same India date return the same saved set.'}</p><button className="secondary-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button></div>}</>
         :<section className="backtest-result"><div className="backtest-heading"><h2>Historical backtest · up to {backtest?.recommendations_per_date||4} picks per date</h2><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>
-          {backtest?<><p className="note">Strategy: <b>{backtest.strategy||'momentum'}</b> · {backtest.period} of data · after {formatWhole(backtest.round_trip_cost_bps)} bps costs</p>
-            <div className="backtest-grid">{[['Total return','total_return_pct','%'],['Win rate','win_rate_pct','%'],['Avg per trade','average_return_pct','%'],['Profit factor','profit_factor',''],['Trades','trades','']].map(([label,key,unit])=>{const value=backtest.summary?.[key];const signed=key==='total_return_pct'||key==='average_return_pct';return <div key={key}><small>{label}</small><b className={signed&&value!=null?(value<0?'loss':'gain'):''}>{value==null?'—':`${formatWhole(value)}${unit}`}</b></div>;})}</div>
-            {backtest.walk_forward?.available&&<><h3>Consistency over time</h3><div className="table-wrap"><table><thead><tr><th>Period</th><th>Trades</th><th>Win rate</th><th>Avg per trade</th><th>Profit factor</th></tr></thead><tbody>{['train','validation','test'].map(split=>{const m=backtest.walk_forward[split];return <tr key={split}><td className="cap">{split}</td><td>{formatWhole(m.trades)}</td><td>{formatWhole(m.win_rate_pct)}%</td><td className={m.average_return_pct<0?'loss':'gain'}>{formatWhole(m.average_return_pct)}%</td><td>{formatWhole(m.profit_factor)}</td></tr>;})}</tbody></table></div></>}
+          {backtest?<><p className="note">Strategy: <b>{backtest.strategy||'momentum'}</b> · {backtest.period} of data · after {formatWhole(backtest.round_trip_cost_bps)} bps costs{backtest.data_as_of&&<> · prices up to <b>{formatDay(backtest.data_as_of)}</b></>}</p>
+            {backtest.stats_through&&<p className="note">The totals below include signals up to {formatDay(backtest.stats_through)}. Newer picks are listed further down and counted once their holding period ends.</p>}
+            <div className="backtest-grid">{[['Total return','total_return_pct','%'],['Win rate','win_rate_pct','%'],['Avg per trade','average_return_pct','%'],['Profit factor','profit_factor',''],['Trades','trades','']].map(([label,key,unit])=>{const value=backtest.summary?.[key];const signed=key==='total_return_pct'||key==='average_return_pct';return <div key={key}><small>{label}</small><b className={signed&&value!=null?(value<0?'loss':'gain'):''}>{value==null?'—':`${key==='profit_factor'||key==='average_return_pct'?formatNetReturn(value):formatWhole(value)}${unit}`}</b></div>;})}</div>
+            {backtest.walk_forward?.available&&<><h3>Consistency over time</h3><div className="table-wrap"><table><thead><tr><th>Period</th><th>Trades</th><th>Win rate</th><th>Avg per trade</th><th>Profit factor</th></tr></thead><tbody>{['train','validation','test'].map(split=>{const m=backtest.walk_forward[split];return <tr key={split}><td className="cap">{split}</td><td>{formatWhole(m.trades)}</td><td>{formatWhole(m.win_rate_pct)}%</td><td className={m.average_return_pct<0?'loss':'gain'}>{formatNetReturn(m.average_return_pct)}%</td><td>{formatNetReturn(m.profit_factor)}</td></tr>;})}</tbody></table></div></>}
             <p className="note">Profit factor below 1 means the strategy lost money. {backtest.mongo_status}</p>
-            <h3>Recent trading days</h3>{(backtest.datewise_top5||[]).slice(0,10).map(day=><div className="date-result" key={day.signal_date}><h4>{day.signal_date} · Avg {formatWhole(day.average_return_pct)}% · Win {formatWhole(day.win_rate_pct)}%</h4><div className="table-wrap"><table><thead><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Net return</th><th>Exit reason</th></tr></thead><tbody>{day.recommendations.map(t=><tr key={t.symbol}><td>{t.symbol}</td><td>₹{formatWhole(t.entry)}</td><td>₹{formatWhole(t.exit)}</td><td className={t.pnl_pct<0?'loss':'gain'}>{formatNetReturn(t.pnl_pct)}%</td><td className="cap">{t.exit_reason.replaceAll('_',' ')}</td></tr>)}</tbody></table></div></div>)}</>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
+            <h3>Last 10 trading days</h3><RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
       </section><footer>Research only · Not investment advice · Hypothetical backtests use estimated costs and do not predict results.</footer>
     </section></main>;
 }

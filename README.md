@@ -77,3 +77,7 @@ docker compose run --rm backend python -m app.research
 ```
 
 Stops fill at the open on a gap, so a loss can exceed the planned risk. These strategies use current index members, so results are optimistic (survivorship bias).
+
+## Recent and open trades
+
+The backtest tab lists the last 10 trading sessions with each pick's status (waiting for entry, holding, target hit, stop hit, sold). Performance totals include a signal only after its full holding period has passed, so quick stop-outs from the last few days do not skew them.
