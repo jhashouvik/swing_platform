@@ -25,11 +25,12 @@ def explain_candidates(state: ScanState):
     )
     explained = []
     for item in candidates:
+        facts = {k: v for k, v in item.items() if k != "intelligence"}
         prompt = (
             "Say why this stock qualified, in one sentence of at most 25 words. "
             "Use only supplied facts. Do not alter or invent entry, target, stop, score, "
             "quantity, price, or expected return. Do not repeat prices or quantity, and add no disclaimer. "
-            f"Candidate JSON: {item}"
+            f"Candidate JSON: {facts}"
         )
         try:
             answer = llm.invoke(prompt).content

@@ -88,3 +88,12 @@ The backtest tab lists the last 10 trading sessions with each pick's status (wai
 - The **Tracker** tab follows every saved pick: bought only if the next open is inside the entry zone, then target, stop or time limit. If both target and stop fall inside one daily candle, the stop is assumed.
 - The tracker is not an alerting or order system and prices can be delayed. Place stop and target orders with your broker.
 - The tracker uses the levels on the card. The backtest sets target and stop from the actual fill price, so its levels differ slightly.
+
+## Market intelligence
+
+- **Global cues:** US and Asian indices, Brent crude, USD/INR, US VIX, US 10-year yield and gold. Shown for context; they do not change stock scores.
+- **Stock news:** Google News headlines from the last 7 days, scored by the OpenRouter model (keyword matching without a key).
+- **Results dates:** from Yahoo, which can be missing or wrong.
+- With `INTELLIGENCE_FILTER=true`, shortlisted stocks with negative news or results within 7 days are left out.
+
+The backtest does not include news or results filtering, because historical values are not stored. Its effect is unproven until you compare live results over time. FII/DII flows are not included.

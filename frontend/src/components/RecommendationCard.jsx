@@ -30,6 +30,11 @@ export default function RecommendationCard({ item, rank, advanced, closeDate }) 
     <ul className="reasons">{(reasons.length ? reasons : ['Passed quantitative swing filters']).map((reason, index) => <li key={index}><Check size={14}/>{reason}</li>)}</ul>
     <div className="potential"><span><TrendingUp size={15}/> Trade setup</span><b>{item.target ? `Target ${money(item.target)}` : 'Exit after close above 5-day average'}</b></div>
     <p className="explanation">{cleanExplanation(item.explanation) || 'Technical momentum and trend filters passed.'} <b>Key risk: {keyRisk(item)}.</b></p>
+    {item.intelligence && <div className="stock-news">
+      <span className={`badge news-${item.intelligence.news.label.replaceAll(' ', '-')}`}>News: {item.intelligence.news.label}</span>
+      {item.intelligence.warning && <span className="badge stop_loss">{item.intelligence.warning}</span>}
+      {item.intelligence.headlines?.[0] && <a href={item.intelligence.headlines[0].link} target="_blank" rel="noreferrer">{item.intelligence.headlines[0].title}</a>}
+    </div>}
     <div className="bottom-line"><span className="sector-tag">Swing · {item.holding_period || '3–4 days'}</span><span className="stop">Stop {money(item.stop_loss)}</span></div>
     {advanced && <div className="advanced">RSI {whole(item.rsi)} · Volume {whole(item.volume_ratio)}× · Quantity {whole(item.quantity)} · Allocation {money(item.estimated_allocation_inr)}</div>}
     <button className="expand" aria-label="More details"><ChevronDown size={17}/></button>

@@ -8,6 +8,8 @@ from .strategy.engine import evaluate_symbol
 from .agents.graph import build_graph
 from .db import save_recommendation_run, recommendation_history, india_today
 from .tracker import signal_cutoff
+from .intelligence.global_markets import global_snapshot
+from .intelligence.screen import screen
 from .config import settings
 from .scan_manager import update_progress
 from .market.sentiment import calculate_market_sentiment
@@ -72,7 +74,13 @@ def run_scan(progress_callback=None):
         if index % 25 == 0 or index == len(symbols):
             progress(index, len(symbols), f"Evaluated {index}/{len(symbols)} symbols; {len(qualified)} qualified")
     qualified.sort(key=lambda x: (x["score"], x["rank_value"]), reverse=True)
-    selected = qualified[:settings.max_recommendations]
+    progress(len(symbols), len(symbols), "Checking news and results dates for the shortlist")
+    selected, left_out = screen(qualified, signal_date, settings.max_recommendations, settings.intelligence_filter)
+    try:
+        global_context = global_snapshot()
+    except Exception as exc:
+        print(f"Global market snapshot failed: {exc}")
+        global_context = {"mood": "unavailable", "points": 0, "factors": []}
     try:
         graph_result = build_graph().invoke({"candidates": selected, "market_context": str(sentiment)})
         explained = graph_result.get("explained") or selected
@@ -93,9 +101,10 @@ def run_scan(progress_callback=None):
         "universe": "NIFTY 500", "universe_count": len(symbols), "market_data_count": len(market),
         "qualified_count": len(qualified), "selected_count": len(selected), "capital_inr": settings.capital_inr,
         "market_sentiment": sentiment, "recommendations": recommendations,
+        "global_context": global_context, "left_out": left_out,
         "selection_count": len(recommendations), "daily_locked": True,
         "strategy": settings.strategy, "status": "research_only",
-        "pipeline_message": f"{len(qualified)} passed filters; {len(recommendations)} daily candidates published.",
+        "pipeline_message": f"{len(qualified)} passed filters; {len(left_out)} left out on news or results; {len(recommendations)} published.",
         "disclaimer": "Research candidates only; not investment advice or guaranteed returns."
     }
     saved = save_recommendation_run(doc)

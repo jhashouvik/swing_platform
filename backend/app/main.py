@@ -6,6 +6,7 @@ from .db import latest_recommendations
 from .daily_job import run_scan
 from .backtest import run_backtest
 from .market.indices import index_quotes
+from .intelligence.live import market_intelligence
 from .tracker import build_tracker, signal_cutoff
 from .scan_manager import start_task, get_state
 
@@ -27,6 +28,10 @@ def get_latest():
 
 @app.get("/api/indices")
 def get_indices(): return index_quotes()
+
+
+@app.get("/api/intelligence")
+def get_intelligence(): return market_intelligence()
 
 
 @app.get("/api/tracker")

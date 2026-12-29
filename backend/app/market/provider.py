@@ -30,8 +30,8 @@ class YahooEodProvider:
         output: dict[str, pd.DataFrame] = {}
         for offset in range(0, len(clean), chunk_size):
             batch = clean[offset:offset + chunk_size]
-            # Index tickers such as ^NSEI take no exchange suffix.
-            tickers = [s if s.startswith("^") else f"{s}.NS" for s in batch]
+            # Indices (^NSEI), futures (BZ=F) and currencies (INR=X) take no exchange suffix.
+            tickers = [s if s.startswith("^") or "=" in s else f"{s}.NS" for s in batch]
             try:
                 raw = yf.download(
                     tickers=tickers,
