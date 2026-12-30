@@ -105,3 +105,7 @@ Each backtest, and a weekly job on Saturday 08:00, retrains a small model on eve
 It only re-orders stocks that already pass the rules. It does not create new rules, and it cannot make a losing strategy profitable by itself. Repeated weekly checks on overlapping data make a lucky pass more likely over time, so compare live results in the Tracker too.
 
 To run it now: `docker compose run --rm backend python -m app.learning.retrain`
+
+## Target and stop on the same day
+
+A daily candle does not show which was reached first. For the last 59 days the backtest and Tracker check 5-minute bars. For older days, or when that data is missing, the stop is assumed, so older results lean cautious.

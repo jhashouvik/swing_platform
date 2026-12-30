@@ -32,7 +32,7 @@ function RecentDays({ days }) {
         <tbody>{day.picks.map(t => <tr key={t.symbol}>
           <td>{t.symbol}</td>
           <td><span className={`badge ${isLive(t) ? 'live' : t.status}`}>{statusLabel(t)}</span></td>
-          <td>{t.entry != null ? price(t.entry) : `${price(t.entry_low)} – ${price(t.entry_high)}`}</td>
+          <td>{t.entry != null ? <>{price(t.entry)} <small>on {shortDay(t.entry_date)}</small></> : `${price(t.entry_low)} – ${price(t.entry_high)}`}</td>
           <td>{price(t.target)}</td><td>{price(t.stop)}</td><td>{price(t.exit)}</td>
           <td className={t.pnl_pct == null ? '' : t.pnl_pct < 0 ? 'loss' : 'gain'}>{t.pnl_pct == null ? '—' : `${formatNetReturn(t.pnl_pct)}%${isLive(t) ? ' so far' : ''}`}</td>
         </tr>)}</tbody>

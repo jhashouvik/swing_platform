@@ -10,8 +10,9 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from .backtest import _resolve_exit
+from .backtest import _resolve_day
 from .config import settings
+from .market.intraday import IntradayResolver
 
 IST = ZoneInfo("Asia/Kolkata")
 SESSION_OPEN, SESSION_CLOSE, DATA_SETTLED = time(9, 15), time(15, 30), time(16, 0)
@@ -39,7 +40,7 @@ def market_is_open(now):
     return now.weekday() < 5 and SESSION_OPEN <= now.time() <= SESSION_CLOSE
 
 
-def evaluate_pick(pick, signal_date, bars, now, default_hold=4):
+def evaluate_pick(pick, signal_date, bars, now, default_hold=4, intraday=None):
     """Replay the daily bars after the signal date against the published levels."""
     hold = int(pick.get("max_holding_days") or default_hold)
     result = {k: pick.get(k) for k in ("symbol", "close", "entry_low", "entry_high", "target", "stop_loss")}
@@ -84,7 +85,7 @@ def evaluate_pick(pick, signal_date, bars, now, default_hold=4):
         bar = bars.iloc[index]
         if sell_next_open:
             return finish("signal_exit", bar["open"], index)
-        hit = _resolve_exit(bar, stop, target)
+        hit = _resolve_day(bar, stop, target, pick["symbol"], intraday)
         if hit:
             return finish(hit[1], hit[0], index)
         session_over = days.iloc[index] < today or now.time() >= SESSION_CLOSE
@@ -137,10 +138,10 @@ def build_tracker(max_age_seconds=60):
         done = saved_outcomes()
         pending = sorted({p["symbol"] for d, p in picks if (d, p["symbol"]) not in done})
         prices = YahooEodProvider().fetch_many(pending, period="6mo", auto_adjust=False) if pending else {}
-        items = []
+        items, intraday = [], IntradayResolver(auto_adjust=False)
         for date, pick in picks:
             item = done.get((date, pick["symbol"])) or evaluate_pick(
-                pick, date, prices.get(pick["symbol"]), now, settings.holding_days)
+                pick, date, prices.get(pick["symbol"]), now, settings.holding_days, intraday)
             items.append(item)
         # Closed trades on completed candles never change, so store them permanently.
         save_outcomes([i for i in items if (i["signal_date"], i["symbol"]) not in done

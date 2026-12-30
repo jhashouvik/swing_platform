@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 from .config import settings
 from .learning.model import train
+from .market.intraday import IntradayResolver
 from .market.provider import YahooEodProvider, completed_bars
 from .strategy.indicators import calculate_indicators
 from .strategy.engine import STRATEGIES, score_indicated_row
@@ -26,6 +27,16 @@ def _resolve_exit(bar, stop, target):
     return None
 
 
+def _resolve_day(bar, stop, target, symbol=None, intraday=None):
+    """Like _resolve_exit, but looks inside the day when both levels were touched."""
+    both = stop < float(bar["open"]) < target and float(bar["low"]) <= stop and float(bar["high"]) >= target
+    if both and intraday:
+        found = intraday(symbol, bar["date"], stop, target)
+        if found:
+            return found
+    return _resolve_exit(bar, stop, target)
+
+
 def _exit_levels(entry, candidate):
     """Stop and target for a fill at `entry`; target is None for bounce exits."""
     if candidate["strategy"] == "momentum":
@@ -34,7 +45,7 @@ def _exit_levels(entry, candidate):
     return entry - candidate["stop_distance"], target
 
 
-def _apply_today(pick, bar):
+def _apply_today(pick, bar, intraday=None):
     """Move a recent pick forward using today's unfinished candle. Used for display only."""
     status = pick.get("status")
     if bar is None or status not in ("awaiting_entry", "open", "exit_due"):
@@ -53,14 +64,15 @@ def _apply_today(pick, bar):
         price, reason = float(bar["open"]), "signal_exit"
     else:
         target = pick.get("target")
-        hit = _resolve_exit(bar, pick["stop"], float("inf") if target is None or pd.isna(target) else target)
+        hit = _resolve_day(bar, pick["stop"], float("inf") if target is None or pd.isna(target) else target,
+                           pick["symbol"], intraday)
         price, reason = hit if hit else (float(bar["close"]), "open")
     pick.update(status=reason, exit=round(price, 2), exit_date=today, days_held=days_held,
                 pnl_pct=round((price / pick["entry"] - 1) * 100, 3))
     return pick
 
 
-def _recent_days(signals, dates, limit, cost_bps, count=10, live=None):
+def _recent_days(signals, dates, limit, cost_bps, count=10, live=None, intraday=None):
     """Published picks for the latest sessions, including open trades and days with no pick."""
     frame = pd.DataFrame(signals)
     picks = _top_daily_trades(frame, limit).to_dict(orient="records") if not frame.empty else []
@@ -71,7 +83,7 @@ def _recent_days(signals, dates, limit, cost_bps, count=10, live=None):
         day = pd.Timestamp(date).strftime("%Y-%m-%d")
         rows = []
         for pick in (p for p in picks if p["signal_date"] == day):
-            pick = _apply_today(pick, (live or {}).get(pick["symbol"]))
+            pick = _apply_today(pick, (live or {}).get(pick["symbol"]), intraday)
             row = {k: pick[k] for k in keys if k in pick and not pd.isna(pick[k])}
             if "pnl_pct" in row:
                 row["pnl_pct"] = round(row["pnl_pct"] - cost_bps / 100, 3)
@@ -80,7 +92,7 @@ def _recent_days(signals, dates, limit, cost_bps, count=10, live=None):
     return days
 
 
-def _simulate_trade(x, i, candidate, holding_days):
+def _simulate_trade(x, i, candidate, holding_days, intraday=None):
     """Simulate a signal on row i, entering at the next open. Returns None if the entry zone is missed."""
     entry = float(x.iloc[i + 1]["open"])
     if not candidate["entry_low"] <= entry <= candidate["entry_high"]:
@@ -94,7 +106,7 @@ def _simulate_trade(x, i, candidate, holding_days):
     last_j = min(i + hold, len(x) - 1)
     for j in range(i + 1, last_j + 1):
         bar = x.iloc[j]
-        result = _resolve_exit(bar, stop, target)
+        result = _resolve_day(bar, stop, target, candidate.get("symbol"), intraday)
         if result is not None:
             return entry, result[0], j, result[1], (entry - stop) / entry
         # A closing-price signal can only be acted on at the following open.
@@ -328,7 +340,8 @@ def load_market_data(progress, period):
     live = {s: f.iloc[-1].to_dict() for s, f in market.items() if len(f) > len(completed_bars(f))}
     market = {s: completed_bars(f) for s, f in market.items()}
     benchmark, bank, vix = (completed_bars(f) for f in (benchmark, bank, vix))
-    return {"symbols": symbols, "market": market, "benchmark": benchmark, "bank": bank, "vix": vix, "live": live}
+    return {"symbols": symbols, "market": market, "benchmark": benchmark, "bank": bank, "vix": vix, "live": live,
+            "intraday": IntradayResolver()}
 
 
 def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, save=True):
@@ -386,7 +399,7 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
                 continue
             entry_date = pd.Timestamp(x.iloc[i + 1]["date"]).strftime("%Y-%m-%d")
             record["entry_date"] = entry_date
-            result = _simulate_trade(x, i, candidate, holding_days)
+            result = _simulate_trade(x, i, candidate, holding_days, data.get("intraday"))
             if result is None:
                 # Keep unfilled signals: they still occupy one of the day's published picks.
                 signals.append({**record, "filled": False, "status": "entry_missed", "exit_date": entry_date})
@@ -462,7 +475,8 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         "learning": learning,
         "data_as_of": pd.Timestamp(all_dates[-1]).strftime("%Y-%m-%d") if all_dates else None,
         "stats_through": max((s["signal_date"] for s in finished), default=None),
-        "recent_days": _recent_days(signals, all_dates, daily_limit, cost_bps, live=data.get("live")),
+        "recent_days": _recent_days(signals, all_dates, daily_limit, cost_bps, live=data.get("live"),
+                                   intraday=data.get("intraday")),
         "live_prices_at": datetime.now(timezone.utc).isoformat() if data.get("live") else None,
         "assumptions": {
             "signal": "Signal and market sentiment calculated at each historical close using only that date's data",

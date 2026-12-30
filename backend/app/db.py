@@ -30,13 +30,15 @@ def save_recommendation_run(document: dict):
 
 
 def saved_outcomes():
-    return {(d["signal_date"], d["symbol"]): d for d in _db["trade_outcomes"].find({}, {"_id": 0})}
+    # Stop-loss results saved before 5-minute checking (rules < 2) are worked out again.
+    query = {"$or": [{"status": {"$ne": "stop_loss"}}, {"rules": 2}]}
+    return {(d["signal_date"], d["symbol"]): d for d in _db["trade_outcomes"].find(query, {"_id": 0})}
 
 
 def save_outcomes(items: list[dict]):
     for item in items:
-        _db["trade_outcomes"].update_one({"signal_date": item["signal_date"], "symbol": item["symbol"]},
-                                         {"$setOnInsert": dict(item)}, upsert=True)
+        _db["trade_outcomes"].replace_one({"signal_date": item["signal_date"], "symbol": item["symbol"]},
+                                          {**item, "rules": 2}, upsert=True)
 
 
 def save_backtest(run: dict, days: list[dict]):
