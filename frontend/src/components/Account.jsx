@@ -72,10 +72,9 @@ export default function Account({ api, user, showAdmin = false, onBack }) {
             })}</tbody></table></div>
         </section>
         <section className="board backtest-result"><h2>Login history</h2>
-          <p className="note">The latest 200 sign-in attempts.</p>
-          <div className="table-wrap"><table><thead><tr><th>Time</th><th>Username</th><th>Result</th><th>IP address</th><th>Device</th></tr></thead>
-            <tbody>{logins.map((l, i) => <tr key={i}><td>{when(l.at)}</td><td>{l.username}</td>
-              <td><span className={`badge ${l.success ? 'target' : 'stop_loss'}`}>{l.success ? 'Signed in' : `Failed: ${l.reason}`}</span></td>
+          <p className="note">Most recent successful login for each user.</p>
+          <div className="table-wrap"><table><thead><tr><th>Username</th><th>Last active</th><th>IP address</th><th>Device</th></tr></thead>
+            <tbody>{logins.map(l => <tr key={l.username}><td><b>{l.username}</b></td><td>{when(l.last_active)}</td>
               <td>{l.ip || '—'}</td><td title={l.user_agent}>{device(l.user_agent)}</td></tr>)}</tbody></table></div>
         </section>
       </>}
