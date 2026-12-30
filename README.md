@@ -38,7 +38,7 @@ Invoke-RestMethod -Method Post http://localhost:8001/api/recommendations/run
 ```
 This requests live Yahoo Finance data and stores results in MongoDB; it is not an automated test suite.
 
-The cron container runs the scan every weekday at 16:15 Asia/Kolkata. It uses the container timezone configured in Dockerfile. To run once manually:
+The cron container refreshes the global market briefing daily at 08:00 Asia/Kolkata and runs the scan every weekday at 16:15 Asia/Kolkata. It uses the container timezone configured in Dockerfile. To run once manually:
 ```bash
 docker compose run --rm worker python -m app.daily_job
 ```
@@ -46,6 +46,7 @@ docker compose run --rm worker python -m app.daily_job
 ## API
 - `GET /health`
 - `GET /api/recommendations/latest`
+- `GET /api/intelligence/briefing` (latest daily global market briefing)
 - `POST /api/recommendations/run` (manual scan)
 
 ## Strategy baseline
@@ -93,6 +94,7 @@ The backtest tab lists the last 10 trading sessions with each pick's status (wai
 
 - **Global cues:** US and Asian indices, Brent crude, USD/INR, US VIX, US 10-year yield and gold. Shown for context; they do not change stock scores.
 - **Stock news:** Google News headlines from the last 7 days, scored by the OpenRouter model (keyword matching without a key).
+- **Daily global briefing:** a sub-100-word investor summary of global markets, geopolitics and policy news, refreshed at 08:00 Asia/Kolkata and expandable to source headlines.
 - **Results dates:** from Yahoo, which can be missing or wrong.
 - With `INTELLIGENCE_FILTER=true`, shortlisted stocks with negative news or results within 7 days are left out.
 
