@@ -62,6 +62,17 @@ def latest_model(strategy: str):
     return _db["learning_models"].find_one({"strategy": strategy}, {"_id": 0}, sort=[("created_at", DESCENDING)])
 
 
+def save_pick_snapshots(day: str, updated_at: str, items: list[dict]):
+    """One record per pick per day; later runs on the same day replace it."""
+    for item in items:
+        key = {"date": day, "signal_date": item["signal_date"], "symbol": item["symbol"]}
+        _db["pick_snapshots"].replace_one(key, {**item, **key, "updated_at": updated_at}, upsert=True)
+
+
+def save_market_snapshot(document: dict):
+    _db["market_snapshots"].replace_one({"date": document["date"]}, dict(document), upsert=True)
+
+
 def latest_recommendations():
     doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)])
     if not doc: return None

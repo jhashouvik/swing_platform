@@ -8,7 +8,7 @@ export default function RecommendationCard({ item, rank, advanced, closeDate }) 
     const rounded = Math.round(Number(value));
     return (rounded === 0 ? 0 : rounded).toLocaleString('en-IN');
   };
-  const money = value => value == null ? '—' : '₹' + whole(value);
+  const money = value => value == null ? '—' : whole(value);
   const facts = item.technical_facts || {};
   const reasons = [
     facts.ema9_above_ema21 && 'EMA 9 above EMA 21',

@@ -19,7 +19,7 @@ const statusLabel = t => ({
 }[t.status] || t.status);
 const isLive = t => ['awaiting_entry', 'open', 'exit_due'].includes(t.status);
 const formatDay = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-const price = value => value == null ? '—' : `₹${formatWhole(value)}`;
+const price = value => value == null ? '—' : formatWhole(value);
 
 function RecentDays({ days }) {
   if (!days) return <p className="note">Run the backtest again to see recent and open trades.</p>;
@@ -47,7 +47,7 @@ const trackerLabel = t => ({
   exit_due: 'Sell at next open', target: 'Target hit', stop_loss: 'Stop loss hit', signal_exit: 'Sold on bounce',
   time_exit: 'Sold: time limit', price_adjusted: 'Check split / bonus', no_data: 'Price unavailable',
 }[t.status] || t.status);
-const exact = value => value == null ? '—' : `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const exact = value => value == null ? '—' : Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const shortDay = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
 function nextStep(t) {
   if (t.status === 'waiting') return `Buy only if it opens between ${exact(t.entry_low)} and ${exact(t.entry_high)}`;
@@ -114,6 +114,16 @@ export default function App() {
     catch(e){setError(e.message);setLoading(false);}
   }
   useEffect(()=>{load();},[]);
+  // Refresh picks and the recent-trades list every minute without reloading the page.
+  useEffect(()=>{
+    const timer=setInterval(async()=>{
+      try{
+        const latest=await fetch(`${API}/api/recommendations/latest`);if(latest.ok)setData(await latest.json());
+        if(tab==='backtest'){const bt=await fetch(`${API}/api/backtest/latest`);if(bt.ok){const b=await bt.json();if(b.available!==false)setBacktest(b);}}
+      }catch{/* keep what is on screen and try again */}
+    },60000);
+    return()=>clearInterval(timer);
+  },[tab]);
   const [tracker,setTracker]=useState(null),[trackerError,setTrackerError]=useState('');
   useEffect(()=>{
     if(tab!=='tracker')return;
@@ -145,7 +155,7 @@ export default function App() {
     <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div><button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button></div>
       {sentiment&&<section className="sentiment"><div><small>MARKET-AWARE ENGINE</small><b>{sentiment.regime?.replaceAll('_',' ').toUpperCase()} · {formatWhole(sentiment.score)}/100</b></div><span>Breadth {formatWhole(sentiment.breadth_pct)}%</span><span>NIFTY 20D {formatWhole(sentiment.nifty_20d_return_pct)}%</span><span>Bank 20D {formatWhole(sentiment.bank_20d_return_pct)}%</span><span>India VIX {formatWhole(sentiment.india_vix)}</span></section>}
       <Intelligence api={API} leftOut={data?.left_out}/>
-      <section className="metrics"><div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count??0} passed filters</small></div><div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol||'—'}</strong><small>{best? `Score ${formatWhole(best.score)}/100`:'Awaiting qualified setup'}</small></div><div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol||'—'}</strong><small>{best?(best.target?`Target ₹${formatWhole(best.target)}`:'Exit on bounce'):'No active setup'}</small></div><div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol||'—'}</strong><small>{best?'Highest ranked candidate':'Awaiting scan'}</small></div></section>
+      <section className="metrics"><div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count??0} passed filters</small></div><div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol||'—'}</strong><small>{best? `Score ${formatWhole(best.score)}/100`:'Awaiting qualified setup'}</small></div><div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol||'—'}</strong><small>{best?(best.target?`Target ${formatWhole(best.target)}`:'Exit on bounce'):'No active setup'}</small></div><div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol||'—'}</strong><small>{best?'Highest ranked candidate':'Awaiting scan'}</small></div></section>
       <section className="board"><div className="toolbar"><div className="tabs"><button className={tab==='recommendations'?'tab active':'tab'} onClick={()=>setTab('recommendations')}>Recommendations</button>{tab==='recommendations'&&<button className={advanced?'tab toggled':'tab'} aria-pressed={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced</button>}<button className={tab==='tracker'?'tab active':'tab'} onClick={()=>setTab('tracker')}>Tracker</button><button className={tab==='backtest'?'tab active':'tab'} onClick={()=>setTab('backtest')}>Backtest</button></div>
         <div className="tools">{tab==='recommendations'&&<><div className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stocks…"/></div><button className="icon-btn" title="Toggle advanced details" onClick={()=>setAdvanced(!advanced)}><SlidersHorizontal size={17}/></button><button className="icon-btn" title="Sort by score" onClick={()=>setSortHigh(!sortHigh)}><ArrowUpDown size={17}/></button></>}<button className="icon-btn" title="Run historical backtest" onClick={()=>{setTab('backtest');startTask('/api/backtest/run');}} disabled={loading}><FlaskConical size={17}/></button></div></div>
         {task?.running&&<div className="task-status"><b>{task.task==='backtest'?'Historical backtest':'Market scan'}:</b> {task.message} <span>{task.progress}/{task.total||'—'}</span></div>}{error&&<div className="error">{error}</div>}

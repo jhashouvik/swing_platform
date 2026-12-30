@@ -102,6 +102,13 @@ def evaluate_pick(pick, signal_date, bars, now, default_hold=4, intraday=None):
     return result
 
 
+def pick_context(pick):
+    """What was known when the pick was made, kept with its result for later learning."""
+    news = (pick.get("intelligence") or {}).get("news") or {}
+    context = {k: pick.get(k) for k in ("strategy", "score", "market_regime", "features", "learned_score")}
+    return {**context, "news_score": news.get("score"), "news_label": news.get("label")}
+
+
 def summarise(items):
     closed = [i for i in items if i["status"] in CLOSED]
     wins = [i for i in closed if i["pnl_pct"] > 0]
@@ -140,12 +147,13 @@ def build_tracker(max_age_seconds=60):
         prices = YahooEodProvider().fetch_many(pending, period="6mo", auto_adjust=False) if pending else {}
         items, intraday = [], IntradayResolver(auto_adjust=False)
         for date, pick in picks:
-            item = done.get((date, pick["symbol"])) or evaluate_pick(
-                pick, date, prices.get(pick["symbol"]), now, settings.holding_days, intraday)
+            item = done.get((date, pick["symbol"])) or {**evaluate_pick(
+                pick, date, prices.get(pick["symbol"]), now, settings.holding_days, intraday), "context": pick_context(pick)}
             items.append(item)
         # Closed trades on completed candles never change, so store them permanently.
         save_outcomes([i for i in items if (i["signal_date"], i["symbol"]) not in done
-                       and (i.get("final") or (i["status"] in NOT_TRADED and i["entry_date"] < now.strftime("%Y-%m-%d")))])
+                       and (i.get("final") or (i["status"] in NOT_TRADED and (
+                           i["entry_date"] < now.strftime("%Y-%m-%d") or now.time() >= DATA_SETTLED)))])
         value = {"updated_at": now.isoformat(), "market_open": market_is_open(now),
                  "summary": summarise(items), "items": items}
         _cache.update(at=monotonic(), value=value)
@@ -158,6 +166,8 @@ def use_published_picks(report, items, count=10):
     for item in items:
         row = {**item, "stop": item.get("stop_loss"),
                "status": {"waiting": "awaiting_entry"}.get(item["status"], item["status"])}
+        if row.get("entry") is not None and row.get("exit") is None:
+            row["exit"] = row.get("last_price")
         published.setdefault(item["signal_date"], []).append(row)
     days = {d["signal_date"]: {**d, "source": "simulated"} for d in report.get("recent_days", [])}
     first = min(days, default="")

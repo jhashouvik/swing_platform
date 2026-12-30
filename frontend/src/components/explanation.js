@@ -2,7 +2,7 @@
 const GENERIC = /[\s;,]*(?:(?:and|but|though|although|however)[\s,]+)?(?:the|this) (?:trade )?setup (?:can|may|could) (?:still )?fail\.?/gi;
 
 export function cleanExplanation(text) {
-  const cleaned = (text || '').replace(GENERIC, '').trim();
+  const cleaned = (text || '').replace(GENERIC, '').replace(/₹\s*|\bINR\s+/g, '').trim();
   return cleaned && !/[.!?]$/.test(cleaned) ? `${cleaned}.` : cleaned;
 }
 

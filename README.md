@@ -109,3 +109,17 @@ To run it now: `docker compose run --rm backend python -m app.learning.retrain`
 ## Target and stop on the same day
 
 A daily candle does not show which was reached first. For the last 59 days the backtest and Tracker check 5-minute bars. For older days, or when that data is missing, the stop is assumed, so older results lean cautious.
+
+## Automatic refresh and stored data
+
+With Docker running, the worker records data every 15 minutes from 09:00 to 15:45 IST on weekdays, again at 16:30, and once when it starts. The page refreshes itself.
+
+| Collection | Content |
+|---|---|
+| `daily_recommendations` | Published picks with their features, news and results date |
+| `trade_outcomes` | Finished trades with what was known at pick time |
+| `pick_snapshots` | Daily status and price of each active pick |
+| `market_snapshots` | Daily indices, global cues, market news and sentiment |
+| `backtest_runs`, `backtest_recommendations`, `learning_models` | Each backtest and training run (weekly or manual) |
+
+The learning model currently trains on rebuilt price history only. The stored live data is for later analysis.
