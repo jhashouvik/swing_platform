@@ -41,7 +41,7 @@ export function DailyBriefing({ api }) {
         <strong>Your morning market briefing</strong>
         <small>{briefing ? `Updated ${timestamp(briefing.updated_at)} · ${briefing.word_count} words` : 'Daily update scheduled for 08:00 AM IST'}</small>
       </span>
-      <span className="briefing-action">{expanded ? 'Close briefing' : 'Read briefing'}</span>
+      <span className="briefing-action">{expanded ? 'Close' : 'Read briefing'} <span aria-hidden="true">{expanded ? '⌃' : '⌄'}</span></span>
     </button>
     {expanded && <div className="briefing-expanded">
       {briefing ? <>
