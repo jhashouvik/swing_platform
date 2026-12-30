@@ -323,6 +323,28 @@ def _walk_forward_report(frame, limit, capital_inr, max_positions, cost_bps):
     return report
 
 
+def _market_context(market, benchmark, bank, vix):
+    """Indicators per symbol, plus the market mood on each date."""
+    nifty_close = benchmark.set_index("date")["close"]
+    uptrend_by_date = (nifty_close > nifty_close.rolling(200).mean()).to_dict()
+    benchmark_returns = benchmark.set_index("date")["close"].pct_change(20).to_dict() if not benchmark.empty else {}
+    bank_returns = bank.set_index("date")["close"].pct_change(20).to_dict() if not bank.empty else {}
+    vix_by_date = vix.set_index("date")["close"].to_dict() if not vix.empty else {}
+    indexed = {s: calculate_indicators(df).set_index("date") for s, df in market.items() if df is not None and len(df) >= 100}
+    all_dates = sorted(set().union(*(set(x.index) for x in indexed.values()))) if indexed else []
+    sentiment_by_date = {}
+    for date in all_dates:
+        available = [float(x.loc[date, "return_20"]) for x in indexed.values() if date in x.index and pd.notna(x.loc[date, "return_20"])]
+        breadth = sum(v > 0 for v in available) / len(available) if available else .5
+        nr, br, vx = benchmark_returns.get(date), bank_returns.get(date), vix_by_date.get(date)
+        def trend_points(v):
+            return 50 if v is None or pd.isna(v) else 100 if v >= .03 else 70 if v > 0 else 40 if v > -.03 else 10
+        vp = 80 if vx is None or pd.isna(vx) else 100 if vx < 13 else 80 if vx < 18 else 55 if vx < 23 else 25 if vx < 30 else 5
+        score = round(breadth * 100 * .35 + trend_points(nr) * .30 + trend_points(br) * .15 + vp * .20, 1)
+        sentiment_by_date[date] = {"score": score, "regime": "strong_bullish" if score >= 75 else "bullish" if score >= 60 else "neutral" if score >= 45 else "bearish" if score >= 30 else "strong_bearish"}
+    return indexed, uptrend_by_date, benchmark_returns, sentiment_by_date
+
+
 def load_market_data(progress, period):
     with Path("data/nifty500_symbols.csv").open(newline="") as handle:
         symbols = [row["symbol"].strip().upper() for row in csv.DictReader(handle) if row.get("symbol")]
@@ -351,23 +373,8 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         raise ValueError(f"Unknown strategy '{strategy}'; choose one of {STRATEGIES}")
     data = data or load_market_data(progress, period)
     symbols, market, benchmark, bank, vix = (data[k] for k in ("symbols", "market", "benchmark", "bank", "vix"))
-    nifty_close = benchmark.set_index("date")["close"]
-    uptrend_by_date = (nifty_close > nifty_close.rolling(200).mean()).to_dict()
-    benchmark_returns = benchmark.set_index("date")["close"].pct_change(20).to_dict() if not benchmark.empty else {}
-    bank_returns = bank.set_index("date")["close"].pct_change(20).to_dict() if not bank.empty else {}
-    vix_by_date = vix.set_index("date")["close"].to_dict() if not vix.empty else {}
-    indexed = {s: calculate_indicators(df).set_index("date") for s, df in market.items() if df is not None and len(df) >= 100}
+    indexed, uptrend_by_date, benchmark_returns, sentiment_by_date = _market_context(market, benchmark, bank, vix)
     all_dates = sorted(set().union(*(set(x.index) for x in indexed.values()))) if indexed else []
-    sentiment_by_date = {}
-    for date in all_dates:
-        available = [float(x.loc[date, "return_20"]) for x in indexed.values() if date in x.index and pd.notna(x.loc[date, "return_20"])]
-        breadth = sum(v > 0 for v in available) / len(available) if available else .5
-        nr, br, vx = benchmark_returns.get(date), bank_returns.get(date), vix_by_date.get(date)
-        def trend_points(v):
-            return 50 if v is None or pd.isna(v) else 100 if v >= .03 else 70 if v > 0 else 40 if v > -.03 else 10
-        vp = 80 if vx is None or pd.isna(vx) else 100 if vx < 13 else 80 if vx < 18 else 55 if vx < 23 else 25 if vx < 30 else 5
-        score = round(breadth * 100 * .35 + trend_points(nr) * .30 + trend_points(br) * .15 + vp * .20, 1)
-        sentiment_by_date[date] = {"score": score, "regime": "strong_bullish" if score >= 75 else "bullish" if score >= 60 else "neutral" if score >= 45 else "bearish" if score >= 30 else "strong_bearish"}
 
     holding_days = max(1, int(settings.holding_days))
     signals, completed = [], 0

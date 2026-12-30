@@ -137,3 +137,17 @@ Create three services from this repository. MongoDB stays on Atlas.
 Backend and worker both need the OpenRouter, MongoDB and trading variables from `.env.example`. Redeploy the frontend after changing `VITE_API_URL`.
 
 The API has no login, so anyone with the address can start scans and backtests. The saved backtest report is lost on redeploy; run the backtest again.
+
+## Invest simulation
+
+The **Simulation** tab replays an amount of paper money through the picks: choose the amount, number of
+stocks, split, trading days and (optionally) a start date.
+
+- Buys at the open, only inside the pick's entry range, in whole shares.
+- Sells at the target, the stop or the end of the holding period; the money is used again from the next session.
+- Charges: brokerage per order (20 by default), STT, exchange and SEBI fees, stamp duty, GST, a 15.34
+  depository charge per sale, and slippage. Tax on profit is estimated at 20.8%.
+- With no start date it replays the latest sessions. With a start date it runs from there; while the period
+  is unfinished, press **Start** again after a market close to move it forward.
+
+Days with a published set use exactly those picks. Other days are rebuilt from past prices.

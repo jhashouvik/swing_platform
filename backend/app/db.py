@@ -73,6 +73,14 @@ def save_market_snapshot(document: dict):
     _db["market_snapshots"].replace_one({"date": document["date"]}, dict(document), upsert=True)
 
 
+def save_simulation(report: dict):
+    _db["simulations"].insert_one(dict(report))
+
+
+def latest_simulation():
+    return _db["simulations"].find_one({}, {"_id": 0}, sort=[("created_at", DESCENDING)])
+
+
 def latest_recommendations():
     doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)])
     if not doc: return None
