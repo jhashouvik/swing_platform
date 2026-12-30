@@ -38,6 +38,21 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(raised.exception.status, 429)
         self.assertEqual(sum(not r["success"] for r in auth.login_history()), auth.MAX_FAILURES + 1)
 
+    def test_login_history_keeps_only_latest_successful_login_per_user(self):
+        auth.login("admin", "test-password", "10.0.0.1", "Chrome/120 Windows")
+        auth.login("admin", "wrong-password", "10.0.0.2", "Firefox/120 Linux")
+        auth.login("admin", "test-password", "10.0.0.3", "Edge/120 Windows")
+        auth.add_user("ravi", "long-enough", "user")
+        auth.login("ravi", "long-enough", "10.0.0.4", "Safari/17 Mac OS")
+
+        rows = auth.login_history()
+        self.assertEqual([row["username"] for row in rows], ["ravi", "admin"])
+        admin_row = rows[1]
+        self.assertEqual(admin_row["ip"], "10.0.0.3")
+        self.assertIn("last_active", admin_row)
+        self.assertNotIn("at", admin_row)
+        self.assertNotIn("success", admin_row)
+
     def test_disabling_a_user_signs_them_out(self):
         auth.login("admin", "test-password")
         auth.add_user("ravi", "long-enough", "user")
