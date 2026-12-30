@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import yfinance as yf
 
+from .cache import get_or_load
+
 
 def completed_bars(frame, now=None):
     """Drop today's candle until the NSE session has closed and data has settled."""
@@ -25,6 +27,24 @@ class YahooEodProvider:
         return result.get(symbol, pd.DataFrame())
 
     def fetch_many(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
+        """Read/write shared daily OHLCV cache so identical callers share one provider fetch."""
+        clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
+        key = {"symbols": sorted(clean), "period": period, "auto_adjust": auto_adjust}
+
+        def load():
+            frames = self._fetch_many_uncached(clean, period, chunk_size, auto_adjust)
+            return {symbol: frame.to_dict(orient="records") for symbol, frame in frames.items()}
+
+        records = get_or_load("daily_ohlcv", key, load, ttl_seconds=6 * 60 * 60)
+        output = {}
+        for symbol, rows in records.items():
+            frame = pd.DataFrame(rows)
+            if not frame.empty:
+                frame["date"] = pd.to_datetime(frame["date"])
+                output[symbol] = frame
+        return output
+
+    def _fetch_many_uncached(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
         """Download symbols in batches instead of issuing 500 serial HTTP calls."""
         clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
         output: dict[str, pd.DataFrame] = {}
