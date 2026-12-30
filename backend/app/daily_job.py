@@ -14,6 +14,7 @@ from .learning.model import apply_learning
 from .config import settings
 from .scan_manager import update_progress
 from .market.sentiment import calculate_market_sentiment
+from .market.cache import get_or_load
 
 
 def load_symbols():
@@ -62,7 +63,15 @@ def run_scan(progress_callback=None):
     benchmark_return = None
     if not benchmark.empty and len(benchmark) >= 21:
         benchmark_return = float(benchmark["close"].iloc[-1] / benchmark["close"].iloc[-21] - 1)
-    sentiment = calculate_market_sentiment(benchmark, bank, vix, market)
+    sentiment = get_or_load(
+        "derived_indicators",
+        {"signal_date": signal_date, "benchmark_close": float(benchmark["close"].iloc[-1]),
+         "bank_close": float(bank["close"].iloc[-1]) if not bank.empty else None,
+         "vix_close": float(vix["close"].iloc[-1]) if not vix.empty else None,
+         "breadth_symbols": sorted(market)},
+        lambda: calculate_market_sentiment(benchmark, bank, vix, market),
+        ttl_seconds=24 * 60 * 60,
+    )
 
     qualified = []
     for index, symbol in enumerate(symbols, start=1):
