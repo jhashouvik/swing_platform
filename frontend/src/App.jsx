@@ -138,7 +138,7 @@ export default function Dashboard({ user, onAccount, onAdmin, onSignOut }) {
         const payload=await response.json();open=payload.market_open;if(!stopped){setTracker(payload);setTrackerError('');}}
       catch(e){if(!stopped)setTrackerError(e.message);}
       // keep checking slowly after hours, so it picks up the next session by itself
-      if(!stopped)timer=setTimeout(refresh,open?60000:300000);
+      if(!stopped)timer=setTimeout(refresh,open?60000:900000);
     }
     refresh();
     return()=>{stopped=true;clearTimeout(timer);};
