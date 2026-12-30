@@ -79,6 +79,8 @@ def get_or_load(layer, key, loader, ttl_seconds, wait_seconds=30):
         cached = get(layer, key)
         if cached is not None:
             return cached
-        return put(layer, key, loader(), ttl_seconds)
+        value = loader()
+        ttl = ttl_seconds(value) if callable(ttl_seconds) else ttl_seconds
+        return put(layer, key, value, ttl)
     finally:
         _locks.delete_one({"_id": lock_key, "token": token})
