@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime
 
-from app.market.calendar import IST, buy_day_range, check_buy_day, previous_trading_day
+from app.market.calendar import IST, buy_day_range, check_buy_day, previous_trading_day, is_market_refresh_window
 from app.simulation import SimulationRequest, _published_picks, _waiting_report
 
 WED_EVENING = datetime(2026, 12, 30, 16, 30, tzinfo=IST)
@@ -13,6 +13,25 @@ def saved_set(signal_date, created_utc):
 
 
 class CalendarTests(unittest.TestCase):
+    def test_market_refresh_windows_cover_open_and_close_buffers_only(self):
+        cases = [
+            (datetime(2026, 12, 30, 8, 59, tzinfo=IST), False),
+            (datetime(2026, 12, 30, 9, 0, tzinfo=IST), True),
+            (datetime(2026, 12, 30, 9, 30, tzinfo=IST), True),
+            (datetime(2026, 12, 30, 9, 31, tzinfo=IST), False),
+            (datetime(2026, 12, 30, 15, 14, tzinfo=IST), False),
+            (datetime(2026, 12, 30, 15, 15, tzinfo=IST), True),
+            (datetime(2026, 12, 30, 15, 45, tzinfo=IST), True),
+            (datetime(2026, 12, 30, 15, 46, tzinfo=IST), False),
+        ]
+        for moment, expected in cases:
+            with self.subTest(moment=moment):
+                self.assertEqual(is_market_refresh_window(moment), expected)
+
+    def test_market_refresh_windows_skip_weekends_and_holidays(self):
+        self.assertFalse(is_market_refresh_window(datetime(2027, 1, 2, 9, 15, tzinfo=IST)))
+        self.assertFalse(is_market_refresh_window(datetime(2027, 1, 26, 9, 15, tzinfo=IST)))
+
     def test_today_is_allowed_only_before_the_open(self):
         self.assertEqual(buy_day_range(datetime(2026, 12, 30, 8, 30, tzinfo=IST))[0], date(2026, 12, 30))
         self.assertEqual(buy_day_range(WED_EVENING)[0], date(2026, 12, 31))
