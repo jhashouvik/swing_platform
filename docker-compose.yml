@@ -29,13 +29,13 @@ services:
       - mongo
     volumes:
       - ./backend/data:/app/data
-    # cron does not inherit container variables, so export them to /etc/environment first.
-    command: ["sh", "-c", "printenv > /etc/environment && (cd /app && python -m app.monitor >> /var/log/monitor.log 2>&1 &) && echo '*/15 9-15 * * 1-5 cd /app && /usr/local/bin/python -m app.monitor >> /var/log/monitor.log 2>&1\\n30 16 * * 1-5 cd /app && /usr/local/bin/python -m app.monitor >> /var/log/monitor.log 2>&1\\n15 16 * * 1-5 cd /app && /usr/local/bin/python -m app.daily_job >> /var/log/scan.log 2>&1\\n0 8 * * 6 cd /app && /usr/local/bin/python -m app.learning.retrain >> /var/log/learn.log 2>&1' | crontab - && cron -f"]
+    command: ["sh", "worker.sh"]
 
   frontend:
-    build: ./frontend
-    environment:
-      VITE_API_URL: http://localhost:8001
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8001
     depends_on:
       - backend
     ports:

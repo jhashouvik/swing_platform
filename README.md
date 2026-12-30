@@ -123,3 +123,17 @@ With Docker running, the worker records data every 15 minutes from 09:00 to 15:4
 | `backtest_runs`, `backtest_recommendations`, `learning_models` | Each backtest and training run (weekly or manual) |
 
 The learning model currently trains on rebuilt price history only. The stored live data is for later analysis.
+
+## Deploy on Railway
+
+Create three services from this repository. MongoDB stays on Atlas.
+
+| Service | Root directory | Start command | Public domain | Extra variables |
+|---|---|---|---|---|
+| backend | `/backend` | (from Dockerfile) | yes, port 8000 | `PORT=8000`, `FRONTEND_ORIGINS=https://<frontend domain>` |
+| worker | `/backend` | `sh worker.sh` | no | `JOB_LOG=/proc/1/fd/1` |
+| frontend | `/frontend` | (from Dockerfile) | yes, port 5173 | `PORT=5173`, `VITE_API_URL=https://<backend domain>` |
+
+Backend and worker both need the OpenRouter, MongoDB and trading variables from `.env.example`. Redeploy the frontend after changing `VITE_API_URL`.
+
+The API has no login, so anyone with the address can start scans and backtests. The saved backtest report is lost on redeploy; run the backtest again.

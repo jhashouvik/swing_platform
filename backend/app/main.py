@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from .config import settings
 from .db import latest_recommendations
 from .daily_job import run_scan
 from .backtest import run_backtest
@@ -11,7 +12,8 @@ from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["GET", "POST"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"]
+                   + [o.strip().rstrip("/") for o in settings.frontend_origins.split(",") if o.strip()], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 @app.get("/health")
