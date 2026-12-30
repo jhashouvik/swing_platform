@@ -15,6 +15,7 @@ const statusLabel = t => ({
   awaiting_entry: 'Waiting for next open', entry_missed: 'Not bought: opened outside range',
   open: `Holding · day ${t.days_held} of ${t.hold_days}`, exit_due: 'Sell at next open',
   target: 'Target hit', stop_loss: 'Stop loss hit', signal_exit: 'Sold on bounce', time_exit: 'Sold: time limit',
+  price_adjusted: 'Check split / bonus', no_data: 'Price unavailable',
 }[t.status] || t.status);
 const isLive = t => ['awaiting_entry', 'open', 'exit_due'].includes(t.status);
 const formatDay = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
@@ -25,7 +26,7 @@ function RecentDays({ days }) {
   return days.map(day => {
     const live = day.picks.filter(isLive).length;
     return <div className="date-result" key={day.signal_date}>
-      <h4>Picked on {formatDay(day.signal_date)}{day.picks.length > 0 && ` · ${live} open · ${day.picks.length - live} closed`}</h4>
+      <h4><span className={`badge ${day.source === 'published' ? 'live' : ''}`}>{day.source === 'published' ? 'Shown to you' : 'Simulated'}</span> Picked on {formatDay(day.signal_date)}{day.picks.length > 0 && ` · ${live} open · ${day.picks.length - live} closed`}</h4>
       {day.picks.length === 0 ? <p className="note">No stock qualified on this day.</p> :
       <div className="table-wrap"><table>
         <thead><tr><th>Symbol</th><th>Status</th><th>Buy price</th><th>Target</th><th>Stop</th><th>Sell / last price</th><th>Net return</th></tr></thead>
@@ -133,7 +134,7 @@ export default function App() {
     const timer=setInterval(async()=>{try{const response=await fetch(`${API}/api/tasks/status`);const status=await response.json();setTask(status);setLoading(Boolean(status.running));
       if(!status.running){if(status.status==='failed')setError(status.error||'Task failed');
         if(status.task==='scan'&&status.status==='completed'){const latest=await fetch(`${API}/api/recommendations/latest`);if(latest.ok)setData(await latest.json());}
-        if(status.task==='backtest'&&status.status==='completed'){setBacktest(status.result);setTab('backtest');}}
+        if(status.task==='backtest'&&status.status==='completed'){const latest=await fetch(`${API}/api/backtest/latest`);setBacktest(latest.ok?await latest.json():status.result);setTab('backtest');}}
     }catch(e){setError(e.message);}},2000);return()=>clearInterval(timer);
   },[task?.running,task?.task]);
   const recommendations=data?.recommendations||[],best=[...recommendations].sort((a,b)=>b.score-a.score)[0];
@@ -156,7 +157,7 @@ export default function App() {
             <div className="backtest-grid">{[['Total return','total_return_pct','%'],['Win rate','win_rate_pct','%'],['Avg per trade','average_return_pct','%'],['Profit factor','profit_factor',''],['Trades','trades','']].map(([label,key,unit])=>{const value=backtest.summary?.[key];const signed=key==='total_return_pct'||key==='average_return_pct';return <div key={key}><small>{label}</small><b className={signed&&value!=null?(value<0?'loss':'gain'):''}>{value==null?'—':`${key==='profit_factor'||key==='average_return_pct'?formatNetReturn(value):formatWhole(value)}${unit}`}</b></div>;})}</div>
             {backtest.walk_forward?.available&&<><h3>Consistency over time</h3><div className="table-wrap"><table><thead><tr><th>Period</th><th>Trades</th><th>Win rate</th><th>Avg per trade</th><th>Profit factor</th></tr></thead><tbody>{['train','validation','test'].map(split=>{const m=backtest.walk_forward[split];return <tr key={split}><td className="cap">{split}</td><td>{formatWhole(m.trades)}</td><td>{formatWhole(m.win_rate_pct)}%</td><td className={m.average_return_pct<0?'loss':'gain'}>{formatNetReturn(m.average_return_pct)}%</td><td>{formatNetReturn(m.profit_factor)}</td></tr>;})}</tbody></table></div></>}
             <p className="note">Profit factor below 1 means the strategy lost money. {backtest.mongo_status}</p>
-            <Learning data={backtest.learning}/><h3>Last 10 trading days</h3>{backtest.live_prices_at&&<p className="note">Includes today's prices as of {new Date(backtest.live_prices_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}, when the backtest ran. Use the Tracker tab for live status.</p>}<RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
+            <Learning data={backtest.learning}/><h3>Last 10 trading days</h3><p className="note"><b>Shown to you</b>: the picks published that day, with the target and stop on their cards. <b>Simulated</b>: no set was saved, so the backtest rebuilt it. The totals above are always simulated.</p><RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
       </section><footer>Research only · Not investment advice · Hypothetical backtests use estimated costs and do not predict results.</footer>
     </section></main>;
 }

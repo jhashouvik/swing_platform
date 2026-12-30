@@ -7,7 +7,7 @@ from .daily_job import run_scan
 from .backtest import run_backtest
 from .market.indices import index_quotes
 from .intelligence.live import market_intelligence
-from .tracker import build_tracker, signal_cutoff
+from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0")
@@ -43,7 +43,12 @@ def get_tracker():
 def get_latest_backtest():
     path = Path("data/latest_backtest.json")
     if not path.exists(): return {"available": False, "message": "Run the historical backtest to populate this tab."}
-    return json.loads(path.read_text())
+    report = json.loads(path.read_text())
+    try:
+        return use_published_picks(report, build_tracker()["items"])
+    except Exception as exc:  # still show the simulation if MongoDB or Yahoo is unavailable
+        print(f"Could not add published picks to the backtest: {exc}")
+        return report
 
 
 @app.get("/api/tasks/status")

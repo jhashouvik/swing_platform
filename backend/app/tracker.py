@@ -150,3 +150,18 @@ def build_tracker(max_age_seconds=60):
                  "summary": summarise(items), "items": items}
         _cache.update(at=monotonic(), value=value)
         return value
+
+
+def use_published_picks(report, items, count=10):
+    """For days with a published set, list what the user was actually shown, not a re-simulation."""
+    published = {}
+    for item in items:
+        row = {**item, "stop": item.get("stop_loss"),
+               "status": {"waiting": "awaiting_entry"}.get(item["status"], item["status"])}
+        published.setdefault(item["signal_date"], []).append(row)
+    days = {d["signal_date"]: {**d, "source": "simulated"} for d in report.get("recent_days", [])}
+    first = min(days, default="")
+    for date, picks in published.items():
+        if date >= first:
+            days[date] = {"signal_date": date, "picks": picks, "source": "published"}
+    return {**report, "recent_days": [days[d] for d in sorted(days, reverse=True)[:count]]}

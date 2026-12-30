@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-from app.tracker import IST, evaluate_pick, signal_cutoff, summarise
+from app.tracker import IST, evaluate_pick, signal_cutoff, summarise, use_published_picks
 
 PICK = {"symbol": "X", "close": 433, "entry_low": 430, "entry_high": 436, "target": 449, "stop_loss": 427}
 EVENING = datetime(2027, 1, 20, 18, 0, tzinfo=IST)
@@ -58,6 +58,16 @@ class TrackerTests(unittest.TestCase):
                  {"status": "open", "pnl_pct": 1.0}]
         summary = summarise(items)
         self.assertEqual((summary["open"], summary["closed"], summary["win_rate_pct"]), (1, 2, 50))
+
+    def test_backtest_lists_published_picks_where_they_exist(self):
+        report = {"recent_days": [
+            {"signal_date": "2027-01-05", "picks": [{"symbol": "NEVER_SHOWN"}]},
+            {"signal_date": "2027-01-04", "picks": [{"symbol": "SIM"}]},
+        ]}
+        items = [{"symbol": "X", "signal_date": "2027-01-05", "status": "waiting", "stop_loss": 427}]
+        days = use_published_picks(report, items)["recent_days"]
+        self.assertEqual([(d["source"], d["picks"][0]["symbol"]) for d in days], [("published", "X"), ("simulated", "SIM")])
+        self.assertEqual((days[0]["picks"][0]["status"], days[0]["picks"][0]["stop"]), ("awaiting_entry", 427))
 
 
 if __name__ == "__main__":
