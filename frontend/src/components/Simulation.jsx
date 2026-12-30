@@ -72,7 +72,7 @@ function Result({ report }) {
 
 export default function Simulation({ api }) {
   const [form, setForm] = useState(saved), [report, setReport] = useState(null);
-  const [busy, setBusy] = useState(''), [error, setError] = useState(''), [running, setRunning] = useState(false);
+  const [busy, setBusy] = useState(''), [error, setError] = useState(''), [running, setRunning] = useState(false), [notice, setNotice] = useState('');
 
   const loadLatest = async () => {
     const response = await fetch(`${api}/api/simulation/latest`);
@@ -87,7 +87,7 @@ export default function Simulation({ api }) {
       setRunning(state.running);
       if (!state.running) {
         setBusy('');
-        if (state.status === 'cancelled') await loadLatest();
+        if (state.status === 'cancelled') { setNotice('Simulation cancelled. Nothing from that run was saved.'); await loadLatest(); }
         else if (state.status === 'failed') setError(state.error || 'The simulation failed');
         else if (state.result) setReport(state.result);
         return;
@@ -106,7 +106,7 @@ export default function Simulation({ api }) {
 
   async function start(event) {
     event.preventDefault();
-    setError(''); setBusy('Starting');
+    setError(''); setNotice(''); setBusy('Starting');
     try { localStorage.setItem('simulation', JSON.stringify(form)); } catch { /* not essential */ }
     try {
       const body = { ...form, amount: Number(form.amount), stocks: Number(form.stocks), days: Number(form.days),
@@ -131,11 +131,12 @@ export default function Simulation({ api }) {
 
   async function clear() {
     if (!window.confirm('Delete this simulation result and reset the form?')) return;
-    setError('');
+    setError(''); setNotice('');
     try {
       await post('/api/simulation/clear');
       setReport(null); setForm(DEFAULTS);
       try { localStorage.removeItem('simulation'); } catch { /* not essential */ }
+      setNotice('Simulation cleared.');
     } catch (e) { setError(e.message); }
   }
 
@@ -159,6 +160,7 @@ export default function Simulation({ api }) {
     </form>
     {busy && <div className="task-status"><b>Simulation:</b> {busy}</div>}
     {error && <div className="error">{error}</div>}
+    {notice && <div className="task-status" role="status">{notice}{report && ' The result below is from an earlier run.'}</div>}
     {report ? <Result report={report} /> : !busy && <p className="note">Set your numbers and press Start. The first run can take a few minutes.</p>}
   </section>;
 }
