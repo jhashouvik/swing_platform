@@ -72,7 +72,7 @@ function Tracker({ data, error }) {
   const rows = data.items.filter(t => view === 'all' || (view === 'active' ? active(t) : !active(t)));
   const s = data.summary;
   return <section className="backtest-result">
-    <p className="note">{data.market_open ? 'Market open · refreshes every minute' : 'Market closed'} · checked {new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Prices can be delayed, so place the stop loss and target with your broker.</p>
+    <p className="note">{data.market_open ? 'Market open · market data refreshes around open and close' : 'Market closed · showing latest saved snapshot'} · checked {new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Prices can be delayed, so place the stop loss and target with your broker.</p>
     {error && <div className="error">{error}</div>}
     <div className="backtest-grid">{[['Holding', s.open], ['Waiting to buy', s.waiting], ['Target hit', s.target_hit], ['Stop loss hit', s.stop_hit], ['Win rate (closed)', s.win_rate_pct == null ? '—' : `${s.win_rate_pct}%`]].map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div>
     <div className="tabs filter">{[['active', 'Active'], ['closed', 'Closed'], ['all', 'All']].map(([key, label]) => <button key={key} className={view === key ? 'tab active' : 'tab'} onClick={() => setView(key)}>{label}</button>)}</div>
