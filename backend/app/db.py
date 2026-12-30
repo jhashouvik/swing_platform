@@ -92,3 +92,17 @@ def latest_recommendations():
     if not doc: return None
     doc.pop("_id", None)
     return doc
+
+
+
+def save_global_briefing(document: dict):
+    """Keep one published global market briefing per India calendar date."""
+    _db["global_market_briefings"].replace_one(
+        {"date": document["date"]}, dict(document), upsert=True
+    )
+
+
+def latest_global_briefing():
+    return _db["global_market_briefings"].find_one(
+        {}, {"_id": 0}, sort=[("date", DESCENDING), ("updated_at", DESCENDING)]
+    )
