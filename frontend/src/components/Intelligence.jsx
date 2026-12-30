@@ -85,19 +85,10 @@ export default function Intelligence({ data, leftOut }) {
   if (!data && !leftOut?.length) return null;
   const mood = data?.global?.mood || 'unavailable';
   const newsLabel = data?.news?.label || 'Unavailable';
-  const moodDescriptions = {
-    supportive: 'Global market conditions are broadly favourable for Indian equities.',
-    mixed: 'Global market signals are showing mixed trends.',
-    weak: 'Global market conditions indicate potential pressure on Indian equities.',
-    unavailable: 'Global market information is currently unavailable.',
-  };
-  const newsTone = (() => {
-    const value = newsLabel.toLowerCase();
-    if (value.includes('positive') || value.includes('bullish')) return 'positive';
-    if (value.includes('negative') || value.includes('bearish')) return 'negative';
-    if (value.includes('neutral') || value.includes('mixed')) return 'neutral';
-    return 'unavailable';
-  })();
+  const newsValue = newsLabel.toLowerCase();
+  const newsTone = newsValue.includes('positive') || newsValue.includes('bullish') ? 'positive'
+    : newsValue.includes('negative') || newsValue.includes('bearish') ? 'negative'
+      : newsValue.includes('neutral') || newsValue.includes('mixed') ? 'neutral' : 'unavailable';
   const headlines = data?.headlines || [];
 
   return <section className="global-cues-card">
@@ -109,24 +100,21 @@ export default function Intelligence({ data, leftOut }) {
           <p>Global signals influencing Indian equities</p>
         </div>
       </div>
-      <span className={`global-mood-badge ${mood}`}>
-        <span className="status-dot" />
-        {mood}
-      </span>
+      <div className="global-cues-status">
+        <small className="global-news-mood">Market mood:
+          <span className={`global-mood-badge ${mood}`}>
+            <span className="status-dot" />
+            {mood}
+          </span>
+        </small>
+        <small className="global-news-mood">News sentiment:
+          <span className={`global-mood-badge news-mood-badge ${newsTone}`}>
+            <span className="status-dot" />
+            {newsLabel}
+          </span>
+        </small>
+      </div>
     </div>
-
-    {data && <div className="global-cues-grid">
-      <div className={`cue-panel market-mood ${mood}`}>
-        <div className="cue-panel-label"><span>◈</span> MARKET MOOD</div>
-        <h2>{mood}</h2>
-        <p>{moodDescriptions[mood] || 'Global market conditions are being assessed.'}</p>
-      </div>
-      <div className={`cue-panel news-sentiment ${newsTone}`}>
-        <div className="cue-panel-label"><span>◉</span> NEWS SENTIMENT</div>
-        <h2>{newsLabel}</h2>
-        <p>{data.news?.reason || 'Based on the latest available market headlines.'}</p>
-      </div>
-    </div>}
 
     {data && <div className="global-headlines">
       <button className="global-headlines-toggle" type="button" onClick={() => setExpanded(value => !value)}
