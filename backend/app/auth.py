@@ -182,5 +182,23 @@ def change_password(username, current, new, token):
 
 
 def login_history(limit=200):
-    rows = _db()["login_history"].find({}, {"_id": 0}).sort("at", -1).limit(limit)
-    return [{**row, "at": _iso(row["at"])} for row in rows]
+    """Return each user's most recent successful login, newest first."""
+    rows = _db()["login_history"].find(
+        {"success": True}, {"_id": 0}
+    ).sort("at", -1)
+    latest = []
+    seen = set()
+    for row in rows:
+        username = row.get("username")
+        if not username or username in seen:
+            continue
+        seen.add(username)
+        latest.append({
+            "username": username,
+            "last_active": _iso(row.get("at")),
+            "ip": row.get("ip", ""),
+            "user_agent": row.get("user_agent", ""),
+        })
+        if len(latest) >= limit:
+            break
+    return latest
