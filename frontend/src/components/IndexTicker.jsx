@@ -10,8 +10,9 @@ const inRefreshWindow = () => {
 };
 
 const number = value => Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const selectedGlobalNames = ['S&P 500', 'Nasdaq', 'Hang Seng', 'USD/INR', 'Gold'];
 
-export default function IndexTicker({ api }) {
+export default function IndexTicker({ api, globalFactors }) {
   const [data, setData] = useState(null);
   useEffect(() => {
     let timer, stopped = false;
@@ -28,12 +29,17 @@ export default function IndexTicker({ api }) {
 
   if (!data?.items?.length) return <div className="ticker ticker-empty">Index values are not available yet.</div>;
   const time = new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const selectedGlobals = selectedGlobalNames
+    .map(name => globalFactors?.find(factor => factor.name === name))
+    .filter(Boolean);
+  const items = [...data.items, ...selectedGlobals];
   const group = copy => <div className="ticker-group" aria-hidden={copy > 0}>
-    {data.items.map(item => {
-      const trend = item.change > 0 ? 'up' : item.change < 0 ? 'down' : 'flat';
+    {items.map(item => {
+      const movement = item.change ?? item.change_pct;
+      const trend = movement > 0 ? 'up' : movement < 0 ? 'down' : 'flat';
       return <span className="ticker-item" key={item.name}>
         <b>{item.name}</b><span>{number(item.value)}</span>
-        <span className={trend}>{{ up: '▲', down: '▼', flat: '■' }[trend]} {number(item.change)} ({number(item.change_pct)}%)</span>
+        <span className={trend}>{{ up: '▲', down: '▼', flat: '■' }[trend]} {item.change == null ? `${number(item.change_pct)}%` : `${number(item.change)} (${number(item.change_pct)}%)`}</span>
       </span>;
     })}
   </div>;
