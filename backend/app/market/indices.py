@@ -41,6 +41,12 @@ def quote(name, bars):
 
 
 def index_quotes(max_age_seconds=30):
+    from .cache import get_or_load
+    def load():
+        return _index_quotes_uncached(max_age_seconds)
+    return get_or_load("live_market_data", {"type": "index_quotes"}, load, ttl_seconds=max(30, max_age_seconds))
+
+def _index_quotes_uncached(max_age_seconds=30):
     with _lock:
         if _cache["at"] is not None and monotonic() - _cache["at"] < max_age_seconds:
             return _cache["value"]
