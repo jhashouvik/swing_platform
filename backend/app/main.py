@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from . import auth, auth_api
-from .db import latest_recommendations, latest_simulation, clear_simulations
+from .db import latest_recommendations, latest_simulation, clear_simulations, latest_market_snapshot
 from .daily_job import run_scan
 from .backtest import run_backtest
 from .market.indices import index_quotes
@@ -14,7 +14,7 @@ from .db import latest_global_briefing
 from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state, request_cancel, forget_result
 from .simulation import SimulationRequest, run_simulation
-from .market.calendar import HOLIDAYS, buy_day_range, check_buy_day
+from .market.calendar import HOLIDAYS, buy_day_range, check_buy_day, is_market_refresh_window
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
 app.middleware("http")(auth_api.require_login)  # added before CORS, so refusals still carry CORS headers
@@ -37,11 +37,23 @@ def get_latest():
 
 
 @app.get("/api/indices")
-def get_indices(): return index_quotes()
+def get_indices():
+    if is_market_refresh_window():
+        return index_quotes()
+    snapshot = latest_market_snapshot() or {}
+    return snapshot.get("indices") or {"items": [], "updated_at": snapshot.get("updated_at"), "cached": True}
 
 
 @app.get("/api/intelligence")
-def get_intelligence(): return market_intelligence()
+def get_intelligence():
+    if is_market_refresh_window():
+        return market_intelligence()
+    snapshot = latest_market_snapshot() or {}
+    return snapshot.get("intelligence") or {
+        "global": {"mood": "unavailable", "points": 0, "factors": []},
+        "headlines": [], "news": {"label": "Cached data unavailable"},
+        "updated_at": snapshot.get("updated_at"), "cached": True,
+    }
 
 
 @app.get("/api/intelligence/briefing")
@@ -54,7 +66,13 @@ def get_global_briefing():
 
 @app.get("/api/tracker")
 def get_tracker():
-    return build_tracker()
+    if is_market_refresh_window():
+        return build_tracker()
+    snapshot = latest_market_snapshot() or {}
+    return snapshot.get("tracker") or {
+        "items": [], "summary": {"open": 0, "waiting": 0, "target_hit": 0, "stop_hit": 0, "win_rate_pct": None},
+        "updated_at": snapshot.get("updated_at"), "market_open": False, "cached": True,
+    }
 
 
 @app.get("/api/backtest/latest")
