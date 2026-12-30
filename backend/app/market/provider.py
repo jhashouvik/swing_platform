@@ -4,6 +4,7 @@ For development only: Yahoo Finance availability, throttling and terms may vary.
 Production trading research should use a licensed NSE market-data provider.
 """
 import time
+import json
 from datetime import datetime, time as clock_time
 from zoneinfo import ZoneInfo
 
@@ -36,7 +37,7 @@ class YahooEodProvider:
 
         def load():
             frames = self._fetch_many_uncached(clean, period, chunk_size, auto_adjust)
-            return {symbol: frame.to_dict(orient="records") for symbol, frame in frames.items()}
+            return {symbol: json.loads(frame.to_json(orient="records", date_format="iso")) for symbol, frame in frames.items()}
 
         records = get_or_load("daily_ohlcv", key, load, ttl_seconds=6 * 60 * 60)
         output = {}
