@@ -38,10 +38,11 @@ class YahooEodProvider:
         def load():
             frames = self._fetch_many_uncached(clean, period, chunk_size, auto_adjust)
             ttl = 6 * 60 * 60 if len(frames) >= max(1, int(len(clean) * 0.9)) else 60
-            return {"_cache_rows": {symbol: json.loads(frame.to_json(orient="records", date_format="iso")) for symbol, frame in frames.items()}, "_ttl": ttl}
+            return {symbol: json.loads(frame.to_json(orient="records", date_format="iso")) for symbol, frame in frames.items()}
 
-        cached = get_or_load("daily_ohlcv", key, load, ttl_seconds=6 * 60 * 60)
-        records = cached["_cache_rows"]
+        cached = get_or_load("daily_ohlcv", key, load,
+                             ttl_seconds=lambda rows: 6 * 60 * 60 if len(rows) >= max(1, int(len(clean) * 0.9)) else 60)
+        records = cached
         output = {}
         for symbol, rows in records.items():
             frame = pd.DataFrame(rows)
