@@ -9,8 +9,8 @@ function device(agent = '') {
   return system ? `${browser} on ${system}` : browser;
 }
 
-export default function Account({ api, user, onBack }) {
-  const admin = user.role === 'admin';
+export default function Account({ api, user, showAdmin = false, onBack }) {
+  const admin = user.role === 'admin' && showAdmin;
   const [users, setUsers] = useState([]), [logins, setLogins] = useState([]);
   const [fresh, setFresh] = useState({ username: '', password: '', role: 'user' });
   const [pass, setPass] = useState({ current: '', new: '' });
@@ -46,12 +46,12 @@ export default function Account({ api, user, onBack }) {
   }
 
   return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div>
-    <div className="nav-right"><button className="plain-btn" onClick={onBack}>Back to dashboard</button></div></header>
+    <div className="nav-right"><span className="account-page-label">{admin ? 'Admin console' : 'Account settings'}</span><button className="plain-btn" onClick={onBack}>Back to dashboard</button></div></header>
     <section className="content">
       {error && <div className="error" role="alert">{error}</div>}
       {notice && <div className="task-status" role="status">{notice}</div>}
       {admin && <>
-        <section className="board backtest-result"><h2>Users</h2>
+        <section className="board backtest-result"><h2>User management</h2>
           <p className="note"><b>Admin</b>: everything, including running scans and backtests and managing users. <b>User</b>: views the dashboard and runs their own simulation.</p>
           <form className="sim-form" onSubmit={addUser}>
             <label><span>Username</span><input value={fresh.username} onChange={e => setFresh({ ...fresh, username: e.target.value })} autoComplete="off" required minLength={3} /></label>
