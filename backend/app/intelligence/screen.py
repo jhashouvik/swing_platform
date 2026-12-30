@@ -29,6 +29,17 @@ def next_results(dates, signal_date):
     return upcoming[0].isoformat() if upcoming else None
 
 
+
+def inspect(symbol, signal_date):
+    from ..market.cache import get_or_load
+    return get_or_load(
+        "derived_company_intelligence",
+        {"symbol": symbol, "signal_date": signal_date},
+        lambda: _inspect_uncached(symbol, signal_date),
+        ttl_seconds=24 * 60 * 60,
+    )
+
+
 def rejection_reason(intel):
     if intel.get("results_date"):
         return f"Results due on {intel['results_date']}"
@@ -40,7 +51,7 @@ def rejection_reason(intel):
     return None
 
 
-def inspect(symbol, signal_date):
+def _inspect_uncached(symbol, signal_date):
     name, dates = company_facts(symbol)
     try:
         headlines = fetch_headlines(f'"{name}" stock')

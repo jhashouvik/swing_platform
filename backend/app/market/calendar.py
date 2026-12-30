@@ -6,7 +6,10 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
-ORDER_CUTOFF = time(9, 0)    # after this, today's opening price can no longer be had
+ORDER_CUTOFF = time(9, 0)  # after this, today's opening price can no longer be had
+MARKET_OPEN = time(9, 15)
+MARKET_CLOSE = time(15, 30)
+REFRESH_WINDOWS = ((time(9, 0), time(9, 30)), (time(15, 15), time(15, 45)))
 DATA_SETTLED = time(16, 0)   # today's daily bar is used from here
 CALENDAR_END = date(2027, 12, 31)
 MAX_DAYS_AHEAD = 60
@@ -62,3 +65,24 @@ def check_buy_day(value, now=None):
         raise ValueError(f"The {day:%d %b} opening has already passed; the earliest first buy day is {earliest:%d %b}")
     if day > latest:
         raise ValueError(f"Choose a first buy day up to {latest:%d %b %Y}")
+
+
+
+def is_market_refresh_window(now=None):
+    """Only allow scheduled/live market-data refreshes around the NSE open and close.
+
+    Windows are 09:00–09:30 and 15:15–15:45 IST on exchange trading days.
+    Historical backtests and learning jobs do not use this gate.
+    """
+    now = now or datetime.now(IST)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=IST)
+    local = now.astimezone(IST)
+    return is_trading_day(local.date()) and any(
+        start <= local.time() <= end for start, end in REFRESH_WINDOWS
+    )
+
+
+def next_market_refresh_interval_ms(now=None):
+    """Client polling hint: one minute in refresh windows, fifteen minutes otherwise."""
+    return 60_000 if is_market_refresh_window(now) else 900_000

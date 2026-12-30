@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../auth';
 
+const inRefreshWindow = () => {
+  const now = new Date();
+  const weekday = now.getDay();
+  if (weekday === 0 || weekday === 6) return false;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  return (minutes >= 540 && minutes <= 570) || (minutes >= 915 && minutes <= 945);
+};
+
 const number = value => Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function IndexTicker({ api }) {
@@ -12,7 +20,7 @@ export default function IndexTicker({ api }) {
         const response = await apiFetch(`${api}/api/indices`);
         if (response.ok) { const payload = await response.json(); if (!stopped) setData(payload); }
       } catch { /* keep the last values and try again */ }
-      if (!stopped) timer = setTimeout(refresh, 60000);
+      if (!stopped) timer = setTimeout(refresh, inRefreshWindow() ? 60000 : 900000);
     }
     refresh();
     return () => { stopped = true; clearTimeout(timer); };
