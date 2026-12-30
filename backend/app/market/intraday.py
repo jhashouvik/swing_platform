@@ -48,10 +48,10 @@ class IntradayResolver:
             from .cache import get_or_load
             def load():
                 frame = self._fetch_bars(symbol, day)
-                return None if frame is None else json.loads(frame.to_json(orient="records"))
+                return {"_empty": True} if frame is None else json.loads(frame.to_json(orient="records"))
             records = get_or_load("live_intraday_ohlcv", {"symbol": symbol, "day": day},
                                   load, ttl_seconds=300)
-            self.cache[key] = None if records is None else pd.DataFrame(records)
+            self.cache[key] = None if records is None or records == {"_empty": True} else pd.DataFrame(records)
         return self.cache[key]
 
     def __call__(self, symbol, day, stop, target):
