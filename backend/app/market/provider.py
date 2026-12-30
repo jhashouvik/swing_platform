@@ -29,26 +29,30 @@ class YahooEodProvider:
         return result.get(symbol, pd.DataFrame())
 
     def fetch_many(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
-        """Read/write shared daily OHLCV cache so identical callers share one provider fetch."""
+        """Read/write shared OHLCV in bounded batches so cache documents stay below Mongo's 16 MB limit."""
         clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
         now = datetime.now(IST)
         session = now.strftime("%Y-%m-%d") + ("-eod" if now.time() >= clock_time(16, 0) else "-intraday")
-        key = {"symbols": sorted(clean), "period": period, "auto_adjust": auto_adjust, "session": session}
-
-        def load():
-            frames = self._fetch_many_uncached(clean, period, chunk_size, auto_adjust)
-            ttl = 6 * 60 * 60 if len(frames) >= max(1, int(len(clean) * 0.9)) else 60
-            return {symbol: json.loads(frame.to_json(orient="records", date_format="iso")) for symbol, frame in frames.items()}
-
-        cached = get_or_load("daily_ohlcv", key, load,
-                             ttl_seconds=lambda rows: 6 * 60 * 60 if len(rows) >= max(1, int(len(clean) * 0.9)) else 60)
-        records = cached
         output = {}
-        for symbol, rows in records.items():
-            frame = pd.DataFrame(rows)
-            if not frame.empty:
-                frame["date"] = pd.to_datetime(frame["date"])
-                output[symbol] = frame
+        for offset in range(0, len(clean), chunk_size):
+            batch = clean[offset:offset + chunk_size]
+            key = {"symbols": sorted(batch), "period": period, "auto_adjust": auto_adjust, "session": session}
+
+            def load(batch=batch):
+                frames = self._fetch_many_uncached(batch, period, chunk_size, auto_adjust)
+                return {symbol: json.loads(frame.to_json(orient="records", date_format="iso"))
+                        for symbol, frame in frames.items()}
+
+            records = get_or_load(
+                "daily_ohlcv", key, load,
+                ttl_seconds=lambda rows, size=len(batch): 6 * 60 * 60 if len(rows) >= max(1, int(size * 0.9)) else 60,
+                wait_seconds=660,
+            )
+            for symbol, rows in records.items():
+                frame = pd.DataFrame(rows)
+                if not frame.empty:
+                    frame["date"] = pd.to_datetime(frame["date"])
+                    output[symbol] = frame
         return output
 
     def _fetch_many_uncached(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
