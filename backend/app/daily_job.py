@@ -9,6 +9,7 @@ from .agents.graph import build_graph
 from .db import save_recommendation_run, recommendation_history, india_today, latest_model
 from .tracker import signal_cutoff
 from .intelligence.global_markets import global_snapshot
+from .intelligence.review import review_candidate
 from .intelligence.screen import screen
 from .learning.model import apply_learning
 from .config import settings
@@ -87,12 +88,22 @@ def run_scan(progress_callback=None):
     qualified, learned_ranking = apply_learning(
         qualified, latest_model(settings.strategy), settings.learning_enabled)
     progress(len(symbols), len(symbols), "Checking news and results dates for the shortlist")
-    selected, left_out = screen(qualified, signal_date, settings.max_recommendations, settings.intelligence_filter)
     try:
         global_context = global_snapshot()
     except Exception as exc:
         print(f"Global market snapshot failed: {exc}")
         global_context = {"mood": "unavailable", "points": 0, "factors": []}
+    mode, reviewer = settings.analysis_mode, None
+    if mode != "python":
+        market_view = {"regime": sentiment.get("regime"), "sentiment_score": sentiment.get("score"),
+                       "global_mood": global_context.get("mood")}
+        reviewer = lambda candidate, intel: review_candidate(
+            candidate, intel, market.get(candidate["symbol"]), market_view)
+    selected, left_out = screen(qualified, signal_date, settings.max_recommendations, settings.intelligence_filter,
+                                reviewer=reviewer, enforce_review=mode == "llm")
+    # Keep removed picks with their levels, so app.ai_report can check whether removing them helped.
+    ai_rejected = [item.pop("pick") for item in left_out if "pick" in item]
+    reviews = {item["symbol"]: item.pop("ai_review") for item in selected if "ai_review" in item}
     try:
         graph_result = get_or_load(
             "derived_agent_explanations",
@@ -113,6 +124,8 @@ def run_scan(progress_callback=None):
             recommendations.append({**source_by_symbol[symbol], **item})
             seen.add(symbol)
     if not recommendations and selected: recommendations = selected
+    recommendations = [{**item, "ai_review": reviews[item["symbol"]]} if item["symbol"] in reviews else item
+                       for item in recommendations]
 
     doc = {
         "run_id": str(uuid.uuid4()), "as_of_date": scan_date, "signal_date": signal_date, "created_at": datetime.now(timezone.utc),
@@ -120,9 +133,10 @@ def run_scan(progress_callback=None):
         "qualified_count": len(qualified), "selected_count": len(selected), "capital_inr": settings.capital_inr,
         "market_sentiment": sentiment, "recommendations": recommendations,
         "global_context": global_context, "learned_ranking": learned_ranking, "left_out": left_out,
+        "analysis_mode": mode, "ai_rejected": ai_rejected,
         "selection_count": len(recommendations), "daily_locked": True,
         "strategy": settings.strategy, "status": "research_only",
-        "pipeline_message": f"{len(qualified)} passed filters; {len(left_out)} left out on news or results; {len(recommendations)} published.",
+        "pipeline_message": f"{len(qualified)} passed filters; {len(left_out)} left out on checks; {len(recommendations)} published.",
         "disclaimer": "Research candidates only; not investment advice or guaranteed returns."
     }
     saved = save_recommendation_run(doc)

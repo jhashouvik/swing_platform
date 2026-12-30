@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import yfinance as yf
 
 from .news import fetch_headlines, score_news
+from .review import blocks
 
 RESULTS_WINDOW_DAYS = 7  # covers a 4-5 session holding period
 
@@ -63,7 +64,8 @@ def _inspect_uncached(symbol, signal_date):
             "headlines": headlines[:3]}
 
 
-def screen(candidates, signal_date, wanted, apply_filter=True, inspector=inspect, max_checks=12):
+def screen(candidates, signal_date, wanted, apply_filter=True, inspector=inspect, max_checks=12,
+           reviewer=None, enforce_review=False):
     """Walk the ranked list until `wanted` stocks pass. Returns (selected, left_out)."""
     selected, left_out = [], []
     for candidate in candidates[:max_checks]:
@@ -73,6 +75,14 @@ def screen(candidates, signal_date, wanted, apply_filter=True, inspector=inspect
         reason = rejection_reason(intel)
         if reason and apply_filter:
             left_out.append({"symbol": candidate["symbol"], "reason": reason})
-        else:
-            selected.append({**candidate, "intelligence": {**intel, "warning": reason}})
+            continue
+        pick = {**candidate, "intelligence": {**intel, "warning": reason}}
+        if reviewer:
+            review = reviewer(candidate, intel)
+            pick["ai_review"] = review
+            if enforce_review and blocks(review):
+                left_out.append({"symbol": candidate["symbol"], "reason": f"AI review: {review['reason']}",
+                                 "pick": pick})
+                continue
+        selected.append(pick)
     return selected, left_out

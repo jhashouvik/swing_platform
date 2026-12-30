@@ -1,4 +1,4 @@
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -15,10 +15,20 @@ class Settings(BaseSettings):
     frontend_origins: str = ""  # comma-separated web addresses allowed to call the API, besides localhost
     learning_enabled: bool = True  # rank live picks with the learned model once it has proven itself
     intelligence_filter: bool = True  # leave out stocks with bad news or results due
+    analysis_mode: str = "python"  # python | shadow | llm (AI second opinion on picks)
     strategy: str = "momentum"  # momentum | pullback | breakout
     backtest_round_trip_cost_bps: float = Field(default=50, ge=0)
     docker_mongodb_uri: str = ""  # set by docker-compose to the bundled MongoDB service
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("analysis_mode")
+    @classmethod
+    def known_analysis_mode(cls, value):
+        mode = value.strip().lower() or "python"
+        if mode not in ("python", "shadow", "llm"):
+            print(f"Unknown ANALYSIS_MODE '{value}'; using 'python'.")
+            return "python"
+        return mode
 
     @model_validator(mode="after")
     def use_bundled_mongo_for_localhost(self):
