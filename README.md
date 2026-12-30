@@ -176,3 +176,16 @@ existing password; use **Admin > Change your password**.
 - **User:** views the dashboard and runs their own simulation.
 - Five wrong passwords lock that username for 15 minutes. Sessions last 7 days.
 
+
+## Centralized market-data cache
+
+The backend uses a shared MongoDB cache (market_cache) so separate API and worker processes can reuse identical provider results. market_cache_locks provides a distributed lease per cache key so concurrent triggers wait for the first fetch instead of issuing duplicate provider calls.
+
+Three cache layers are used:
+
+1. **Live market data:** index quotes and intraday bars are shared across processes with short freshness windows.
+2. **Daily historical OHLCV:** batched Yahoo EOD downloads are cached by symbol set, period, adjustment mode and NSE session (intraday vs settled EOD).
+3. **Derived data:** market sentiment/indicators, global intelligence, per-company news/results checks and AI explanations are reused for the same signal date.
+
+Cache expiry is managed by MongoDB TTL indexes. Backtests and learning remain callable; when they request the same OHLCV batch they can reuse the historical cache. Cache misses still call the configured provider. If MongoDB is unavailable, cache operations currently fail rather than silently issuing uncoordinated duplicate provider requests.
+
