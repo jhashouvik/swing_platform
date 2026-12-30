@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from './auth';
-import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Activity, ShieldCheck, TrendingUp, Award, FlaskConical } from 'lucide-react';
+import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Activity, ShieldCheck, TrendingUp, Award, FlaskConical, UserRound, ChevronDown, Settings, Shield, LogOut } from 'lucide-react';
 import RecommendationCard from './components/RecommendationCard';
 import IndexTicker from './components/IndexTicker';
 import Intelligence from './components/Intelligence';
@@ -101,8 +101,9 @@ function Learning({ data }) {
   </>;
 }
 
-export default function Dashboard({ user, onAccount, onSignOut }) {
+export default function Dashboard({ user, onAccount, onAdmin, onSignOut }) {
   const admin = user.role === 'admin';
+  const [profileOpen, setProfileOpen] = useState(false);
   const [data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState('');
   const [sortHigh,setSortHigh]=useState(true),[advanced,setAdvanced]=useState(false),[task,setTask]=useState(null),[backtest,setBacktest]=useState(null),[tab,setTab]=useState('recommendations');
   async function load(){
@@ -153,7 +154,7 @@ export default function Dashboard({ user, onAccount, onSignOut }) {
   const recommendations=data?.recommendations||[],best=[...recommendations].sort((a,b)=>b.score-a.score)[0];
   const visible=useMemo(()=>recommendations.filter(x=>x.symbol?.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sortHigh?b.score-a.score:a.score-b.score),[recommendations,query,sortHigh]);
   const sentiment=data?.market_sentiment;
-  return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div><div className="nav-right"><span className="nav-user">{user.username} · {user.role}</span><button className="plain-btn" onClick={onAccount}>{admin?'Admin':'Account'}</button><button className="plain-btn" onClick={onSignOut}>Sign out</button></div></header>
+  return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div><div className="nav-right profile-area"><button className={`profile-trigger ${profileOpen ? "is-open" : ""}`} type="button" aria-label="Open account menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(open => !open)}><span className="profile-avatar"><UserRound size={19}/></span><span className="profile-trigger-label">My account</span><ChevronDown size={15}/></button>{profileOpen&&<><button className="profile-dismiss" aria-label="Close account menu" onClick={()=>setProfileOpen(false)}/><div className="profile-menu"><div className="profile-summary"><span className="profile-avatar large"><UserRound size={21}/></span><div><b>{user.username}</b><small>{admin ? "Administrator" : "Standard user"}</small></div></div><div className="profile-divider"/><button className="profile-menu-item" onClick={()=>{setProfileOpen(false);onAccount();}}><Settings size={16}/>Account settings</button>{admin&&<button className="profile-menu-item" onClick={()=>{setProfileOpen(false);onAdmin();}}><Shield size={16}/>Admin console<span className="admin-pill">ADMIN</span></button>}<div className="profile-divider"/><button className="profile-menu-item signout-item" onClick={()=>{setProfileOpen(false);onSignOut();}}><LogOut size={16}/>Sign out</button></div></>}</div></header>
     <IndexTicker api={API}/>
     <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div>{admin&&<button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button>}</div>
       {sentiment&&<section className="sentiment"><div><small>MARKET-AWARE ENGINE</small><b>{sentiment.regime?.replaceAll('_',' ').toUpperCase()} · {formatWhole(sentiment.score)}/100</b></div><span>Breadth {formatWhole(sentiment.breadth_pct)}%</span><span>NIFTY 20D {formatWhole(sentiment.nifty_20d_return_pct)}%</span><span>Bank 20D {formatWhole(sentiment.bank_20d_return_pct)}%</span><span>India VIX {formatWhole(sentiment.india_vix)}</span></section>}

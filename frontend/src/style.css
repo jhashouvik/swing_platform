@@ -76,3 +76,28 @@ table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-tra
 .link-btn{background:none;border:0;color:#1d55a5;cursor:pointer;font:inherit;padding:0;margin-right:14px}
 .content>.board+.board{margin-top:18px}
 @media(max-width:680px){.nav-user{display:none}.nav .brand{font-size:16px}}
+
+/* Compact profile menu */
+.profile-area{position:relative;z-index:30}
+.profile-trigger{display:flex;align-items:center;gap:10px;padding:6px 11px 6px 7px;border:1px solid #e8e2dc;border-radius:999px;background:#fff;color:#34312e;font:600 13px 'DM Sans',sans-serif;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.profile-trigger:hover,.profile-trigger.is-open{border-color:#c9b5a2;box-shadow:0 3px 12px #382c2010}
+.profile-avatar{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#efe6dd;color:#765a43;flex:none}
+.profile-avatar.large{width:42px;height:42px}
+.profile-trigger>svg:last-child{color:#8d837a;transition:transform .15s}
+.profile-trigger.is-open>svg:last-child{transform:rotate(180deg)}
+.profile-menu{position:absolute;right:0;top:calc(100% + 10px);width:248px;padding:9px;background:#fff;border:1px solid #e9e2db;border-radius:14px;box-shadow:0 16px 42px #24180f1c;z-index:32;animation:profile-enter .14s ease-out}
+@keyframes profile-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+.profile-summary{display:flex;align-items:center;gap:11px;padding:9px 8px 12px}
+.profile-summary div{display:grid;gap:3px;min-width:0}
+.profile-summary b{font-size:14px;color:#26221f;overflow-wrap:anywhere}
+.profile-summary small{font-size:12px;color:#8a8077}
+.profile-divider{height:1px;background:#f0ece7;margin:5px 2px}
+.profile-menu-item{width:100%;display:flex;align-items:center;gap:11px;padding:11px 10px;border:0;border-radius:8px;background:transparent;color:#49433d;text-align:left;font:500 13px 'DM Sans',sans-serif;cursor:pointer}
+.profile-menu-item svg{color:#887663}
+.profile-menu-item:hover{background:#f8f5f1}
+.profile-menu-item.signout-item,.profile-menu-item.signout-item svg{color:#b4433b}
+.profile-menu-item.signout-item:hover{background:#fff3f1}
+.admin-pill{margin-left:auto;padding:3px 6px;border-radius:5px;background:#f3ece5;color:#8b6549;font-size:9px;font-weight:700;letter-spacing:.06em}
+.profile-dismiss{position:fixed;inset:0;z-index:29;border:0;background:transparent;cursor:default}
+.account-page-label{font-size:13px;color:#8b7766;font-weight:700;letter-spacing:.04em}
+@media(max-width:680px){.profile-trigger{padding:5px}.profile-trigger-label{display:none}.profile-menu{right:0;width:min(248px,calc(100vw - 28px))}.account-page-label{display:none}}
