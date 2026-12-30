@@ -1,5 +1,6 @@
 """When one day touches both target and stop, use 5-minute bars to see which came first."""
 from datetime import date, timedelta
+import json
 
 import pandas as pd
 import yfinance as yf
@@ -24,7 +25,7 @@ class IntradayResolver:
     def __init__(self, auto_adjust=True):
         self.auto_adjust, self.cache = auto_adjust, {}
 
-    def bars(self, symbol, day):
+    def _fetch_bars(self, symbol, day):
         key = (symbol, day)
         if key not in self.cache:
             start = date.fromisoformat(day)
@@ -38,6 +39,19 @@ class IntradayResolver:
                     print(f"No 5-minute data for {symbol} on {day}: {exc}")
                     return None  # try again next time
             self.cache[key] = frame
+        return self.cache[key]
+
+
+    def bars(self, symbol, day):
+        key = (symbol, day)
+        if key not in self.cache:
+            from .cache import get_or_load
+            def load():
+                frame = self._fetch_bars(symbol, day)
+                return None if frame is None else json.loads(frame.to_json(orient="records"))
+            records = get_or_load("live_intraday_ohlcv", {"symbol": symbol, "day": day},
+                                  load, ttl_seconds=300)
+            self.cache[key] = None if records is None else pd.DataFrame(records)
         return self.cache[key]
 
     def __call__(self, symbol, day, stop, target):
