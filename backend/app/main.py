@@ -10,6 +10,7 @@ from .daily_job import run_scan
 from .backtest import run_backtest
 from .market.indices import index_quotes
 from .intelligence.live import market_intelligence
+from .db import latest_global_briefing
 from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state, request_cancel, forget_result
 from .simulation import SimulationRequest, run_simulation
@@ -41,6 +42,14 @@ def get_indices(): return index_quotes()
 
 @app.get("/api/intelligence")
 def get_intelligence(): return market_intelligence()
+
+
+@app.get("/api/intelligence/briefing")
+def get_global_briefing():
+    return latest_global_briefing() or {
+        "available": False,
+        "message": "The first daily briefing is scheduled for 08:00 AM IST.",
+    }
 
 
 @app.get("/api/tracker")
