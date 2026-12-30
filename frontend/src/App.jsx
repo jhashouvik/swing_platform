@@ -3,7 +3,7 @@ import { apiFetch } from './auth';
 import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Activity, ShieldCheck, TrendingUp, Award, FlaskConical, UserRound, ChevronDown, Settings, Shield, LogOut } from 'lucide-react';
 import RecommendationCard from './components/RecommendationCard';
 import IndexTicker from './components/IndexTicker';
-import Intelligence from './components/Intelligence';
+import Intelligence, { DailyBriefing } from './components/Intelligence';
 import Simulation from './components/Simulation';
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8001';
 const formatWhole = value => {
@@ -158,6 +158,7 @@ export default function Dashboard({ user, onAccount, onAdmin, onSignOut }) {
     <IndexTicker api={API}/>
     <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div>{admin&&<button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button>}</div>
       {sentiment&&<section className="sentiment"><div><small>MARKET-AWARE ENGINE</small><b>{sentiment.regime?.replaceAll('_',' ').toUpperCase()} · {formatWhole(sentiment.score)}/100</b></div><span>Breadth {formatWhole(sentiment.breadth_pct)}%</span><span>NIFTY 20D {formatWhole(sentiment.nifty_20d_return_pct)}%</span><span>Bank 20D {formatWhole(sentiment.bank_20d_return_pct)}%</span><span>India VIX {formatWhole(sentiment.india_vix)}</span></section>}
+      <DailyBriefing api={API}/>
       <Intelligence api={API} leftOut={data?.left_out}/>
       <section className="metrics"><div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count??0} passed filters</small></div><div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol||'—'}</strong><small>{best? `Score ${formatWhole(best.score)}/100`:'Awaiting qualified setup'}</small></div><div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol||'—'}</strong><small>{best?(best.target?`Target ${formatWhole(best.target)}`:'Exit on bounce'):'No active setup'}</small></div><div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol||'—'}</strong><small>{best?'Highest ranked candidate':'Awaiting scan'}</small></div></section>
       <section className="board"><div className="toolbar"><div className="tabs"><button className={tab==='recommendations'?'tab active':'tab'} onClick={()=>setTab('recommendations')}>Recommendations</button>{tab==='recommendations'&&<button className={advanced?'tab toggled':'tab'} aria-pressed={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced</button>}<button className={tab==='tracker'?'tab active':'tab'} onClick={()=>setTab('tracker')}>Tracker</button><button className={tab==='backtest'?'tab active':'tab'} onClick={()=>setTab('backtest')}>Backtest</button><button className={tab==='simulation'?'tab active':'tab'} onClick={()=>setTab('simulation')}>Simulation</button></div>
