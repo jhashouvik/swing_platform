@@ -12,6 +12,11 @@ _cache = {"at": None, "value": None}
 
 
 def market_intelligence(max_age_seconds=900):
+    from ..market.cache import get_or_load
+    return get_or_load("derived_market_intelligence", {"scope": "global_india_news"}, 
+                       lambda: _market_intelligence_uncached(max_age_seconds), ttl_seconds=max_age_seconds)
+
+def _market_intelligence_uncached(max_age_seconds=900):
     with _lock:
         if _cache["at"] is not None and monotonic() - _cache["at"] < max_age_seconds:
             return _cache["value"]
