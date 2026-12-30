@@ -106,3 +106,11 @@ def latest_global_briefing():
     return _db["global_market_briefings"].find_one(
         {}, {"_id": 0}, sort=[("date", DESCENDING), ("updated_at", DESCENDING)]
     )
+
+
+
+def latest_market_snapshot():
+    """Most recent scheduled market snapshot, used to serve cached values between refresh windows."""
+    return _db["market_snapshots"].find_one(
+        {}, {"_id": 0}, sort=[("updated_at", DESCENDING)]
+    )
