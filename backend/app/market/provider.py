@@ -11,6 +11,7 @@ import pandas as pd
 import yfinance as yf
 
 from .cache import get_or_load
+from .calendar import IST
 
 
 def completed_bars(frame, now=None):
@@ -29,7 +30,9 @@ class YahooEodProvider:
     def fetch_many(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
         """Read/write shared daily OHLCV cache so identical callers share one provider fetch."""
         clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
-        key = {"symbols": sorted(clean), "period": period, "auto_adjust": auto_adjust}
+        now = datetime.now(IST)
+        session = now.strftime("%Y-%m-%d") + ("-eod" if now.time() >= clock_time(16, 0) else "-intraday")
+        key = {"symbols": sorted(clean), "period": period, "auto_adjust": auto_adjust, "session": session}
 
         def load():
             frames = self._fetch_many_uncached(clean, period, chunk_size, auto_adjust)
