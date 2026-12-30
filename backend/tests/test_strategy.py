@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from app.backtest import _daily_history, _recent_days, _simulate_trade, _top_daily_trades
+from app.backtest import _apply_today, _daily_history, _recent_days, _simulate_trade, _top_daily_trades
 from app.config import Settings
 from app.market.provider import YahooEodProvider, completed_bars
 
@@ -73,6 +73,15 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual([d["signal_date"] for d in days], ["2026-01-05", "2026-01-02"])
         self.assertEqual(days[0]["picks"], [])
         self.assertEqual(days[1]["picks"][0]["pnl_pct"], 0.5)
+
+    def test_waiting_pick_uses_todays_open(self):
+        pick = {"symbol": "A", "status": "awaiting_entry", "strategy": "momentum", "entry_low": 99, "entry_high": 101}
+        bar = {"date": pd.Timestamp("2026-01-05"), "open": 100, "high": 101, "low": 99, "close": 100.5}
+        bought = _apply_today(pick, bar)
+        self.assertEqual((bought["status"], bought["entry"], bought["days_held"]), ("open", 100.0, 1))
+        self.assertEqual(_apply_today(pick, {**bar, "low": 97})["status"], "stop_loss")
+        self.assertEqual(_apply_today(pick, {**bar, "open": 105})["status"], "entry_missed")
+        self.assertEqual(_apply_today(pick, None)["status"], "awaiting_entry")
 
 
 if __name__ == "__main__":

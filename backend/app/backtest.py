@@ -34,7 +34,33 @@ def _exit_levels(entry, candidate):
     return entry - candidate["stop_distance"], target
 
 
-def _recent_days(signals, dates, limit, cost_bps, count=10):
+def _apply_today(pick, bar):
+    """Move a recent pick forward using today's unfinished candle. Used for display only."""
+    status = pick.get("status")
+    if bar is None or status not in ("awaiting_entry", "open", "exit_due"):
+        return pick
+    pick = dict(pick)
+    today = pd.Timestamp(bar["date"]).strftime("%Y-%m-%d")
+    if status == "awaiting_entry":
+        entry = float(bar["open"])
+        if not pick["entry_low"] <= entry <= pick["entry_high"]:
+            return {**pick, "status": "entry_missed", "entry_date": today}
+        stop, target = _exit_levels(entry, pick)
+        pick.update(entry=round(entry, 2), entry_date=today, stop=round(stop, 2),
+                    target=round(target, 2) if target else None, days_held=0)
+    days_held = pick["days_held"] + 1
+    if status == "exit_due":
+        price, reason = float(bar["open"]), "signal_exit"
+    else:
+        target = pick.get("target")
+        hit = _resolve_exit(bar, pick["stop"], float("inf") if target is None or pd.isna(target) else target)
+        price, reason = hit if hit else (float(bar["close"]), "open")
+    pick.update(status=reason, exit=round(price, 2), exit_date=today, days_held=days_held,
+                pnl_pct=round((price / pick["entry"] - 1) * 100, 3))
+    return pick
+
+
+def _recent_days(signals, dates, limit, cost_bps, count=10, live=None):
     """Published picks for the latest sessions, including open trades and days with no pick."""
     frame = pd.DataFrame(signals)
     picks = _top_daily_trades(frame, limit).to_dict(orient="records") if not frame.empty else []
@@ -45,6 +71,7 @@ def _recent_days(signals, dates, limit, cost_bps, count=10):
         day = pd.Timestamp(date).strftime("%Y-%m-%d")
         rows = []
         for pick in (p for p in picks if p["signal_date"] == day):
+            pick = _apply_today(pick, (live or {}).get(pick["symbol"]))
             row = {k: pick[k] for k in keys if k in pick and not pd.isna(pick[k])}
             if "pnl_pct" in row:
                 row["pnl_pct"] = round(row["pnl_pct"] - cost_bps / 100, 3)
@@ -297,9 +324,11 @@ def load_market_data(progress, period):
     vix = provider.fetch_daily("^INDIAVIX", period=period)
     if benchmark.empty:
         raise RuntimeError("NIFTY 50 benchmark data is unavailable.")
+    # Keep today's unfinished candle aside: it updates recent picks but never the statistics.
+    live = {s: f.iloc[-1].to_dict() for s, f in market.items() if len(f) > len(completed_bars(f))}
     market = {s: completed_bars(f) for s, f in market.items()}
     benchmark, bank, vix = (completed_bars(f) for f in (benchmark, bank, vix))
-    return {"symbols": symbols, "market": market, "benchmark": benchmark, "bank": bank, "vix": vix}
+    return {"symbols": symbols, "market": market, "benchmark": benchmark, "bank": bank, "vix": vix, "live": live}
 
 
 def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, save=True):
@@ -348,6 +377,8 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
                 "entry_low": candidate["entry_low"], "entry_high": candidate["entry_high"], "hold_days": hold,
                 # Only finished holding windows count in the statistics; newer ones would skew them.
                 "matured": i + hold <= len(x) - 1,
+                "strategy": strategy, "stop_distance": candidate.get("stop_distance"),
+                "target_distance": candidate.get("target_distance"),
                 "features": candidate.get("features"),
             }
             if i == len(x) - 1:
@@ -431,7 +462,8 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         "learning": learning,
         "data_as_of": pd.Timestamp(all_dates[-1]).strftime("%Y-%m-%d") if all_dates else None,
         "stats_through": max((s["signal_date"] for s in finished), default=None),
-        "recent_days": _recent_days(signals, all_dates, daily_limit, cost_bps),
+        "recent_days": _recent_days(signals, all_dates, daily_limit, cost_bps, live=data.get("live")),
+        "live_prices_at": datetime.now(timezone.utc).isoformat() if data.get("live") else None,
         "assumptions": {
             "signal": "Signal and market sentiment calculated at each historical close using only that date's data",
             "universe_selection": "Current constituents are applied to historical dates; survivorship bias is present",
