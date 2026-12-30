@@ -189,3 +189,18 @@ Three cache layers are used:
 
 Cache expiry is managed by MongoDB TTL indexes. Backtests and learning remain callable; when they request the same OHLCV batch they can reuse the historical cache. Cache misses still call the configured provider. If MongoDB is unavailable, cache operations currently fail rather than silently issuing uncoordinated duplicate provider requests.
 
+## AI second opinion (`ANALYSIS_MODE`)
+
+The scan, score, ranking and price levels are always calculated in Python. This setting adds an LLM risk review of the shortlist.
+
+| Value | Effect |
+|---|---|
+| `python` (default) | No review. The LLM is still used, as before, for news scoring and the one-line explanation. |
+| `shadow` | Each pick gets a verdict (pass, caution, reject) that is stored and shown. Picks do not change. |
+| `llm` | A rejection removes the pick and the next ranked stock takes its place. Order, entry, target and stop never change. |
+
+A rejection counts only if its confidence is medium or high and it cites a risk flag or headline that was supplied. If the model cannot be reached, the pick is kept and marked as not reviewed. If it rejects many, fewer than `MAX_RECOMMENDATIONS` may be published.
+
+Set the variable on both the backend and the worker, with `OPENROUTER_API_KEY`. It applies from the next published scan.
+
+This has not been shown to improve results: an LLM review cannot be backtested fairly. Start with `shadow`, and after enough trades have closed run `python -m app.ai_report` to compare outcomes by verdict before using `llm`.
