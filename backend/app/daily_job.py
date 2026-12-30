@@ -94,7 +94,13 @@ def run_scan(progress_callback=None):
         print(f"Global market snapshot failed: {exc}")
         global_context = {"mood": "unavailable", "points": 0, "factors": []}
     try:
-        graph_result = build_graph().invoke({"candidates": selected, "market_context": str(sentiment)})
+        graph_result = get_or_load(
+            "derived_agent_explanations",
+            {"signal_date": signal_date, "symbols": [item["symbol"] for item in selected],
+             "sentiment": sentiment.get("score")},
+            lambda: build_graph().invoke({"candidates": selected, "market_context": str(sentiment)}),
+            ttl_seconds=24 * 60 * 60,
+        )
         explained = graph_result.get("explained") or selected
     except Exception as exc:
         print(f"Agent explanation stage failed; retaining quantitative candidates: {exc}")
