@@ -28,7 +28,7 @@ function Login({ onSignedIn }) {
 }
 
 export default function Root() {
-  const [user, setUser] = useState(null), [checking, setChecking] = useState(hasToken()), [account, setAccount] = useState(false);
+  const [user, setUser] = useState(null), [checking, setChecking] = useState(hasToken()), [account, setAccount] = useState(false), [accountMode, setAccountMode] = useState('settings');
   const [problem, setProblem] = useState('');
 
   async function check() {
@@ -55,6 +55,6 @@ export default function Root() {
   if (checking) return <main className="page login-page"><p className="note">Loading…</p></main>;
   if (problem) return <main className="page login-page"><div className="login-box"><div className="error">{problem}</div><button className="secondary-btn" onClick={check}>Try again</button></div></main>;
   if (!user) return <Login onSignedIn={setUser} />;
-  if (account) return <Account api={API} user={user} onBack={() => setAccount(false)} />;
-  return <Dashboard user={user} onAccount={() => setAccount(true)} onSignOut={signOut} />;
+  if (account) return <Account api={API} user={user} showAdmin={accountMode === 'admin'} onBack={() => setAccount(false)} />;
+  return <Dashboard user={user} onAccount={() => { setAccountMode('settings'); setAccount(true); }} onAdmin={() => { setAccountMode('admin'); setAccount(true); }} onSignOut={signOut} />;
 }
