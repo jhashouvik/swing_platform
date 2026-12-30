@@ -12,14 +12,12 @@ from datetime import datetime, timedelta, timezone
 from pymongo import ASCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from ..config import settings
 from ..db import _db
 
 _cache = _db["market_cache"]
 _locks = _db["market_cache_locks"]
 _cache.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
 _locks.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
-_locks.create_index("key", unique=True)
 
 
 def _key(layer, key):
@@ -57,7 +55,7 @@ def get_or_load(layer, key, loader, ttl_seconds, wait_seconds=30):
         try:
             lock = _locks.find_one_and_update(
                 {"_id": lock_key, "$or": [{"expires_at": {"$lte": now}}, {"expires_at": {"$exists": False}}]},
-                {"$set": {"token": token, "expires_at": now + timedelta(seconds=90)}},
+                {"$set": {"token": token, "expires_at": now + timedelta(seconds=600)}},
                 upsert=True, return_document=ReturnDocument.AFTER,
             )
             acquired = bool(lock and lock.get("token") == token)
