@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     capital_inr: float = 100000
     max_recommendations: int = 4
     holding_days: int = 4
+    admin_username: str = "admin"
+    admin_password: str = ""  # creates the first admin; never commit a real value
     frontend_origins: str = ""  # comma-separated web addresses allowed to call the API, besides localhost
     learning_enabled: bool = True  # rank live picks with the learned model once it has proven itself
     intelligence_filter: bool = True  # leave out stocks with bad news or results due

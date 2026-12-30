@@ -77,13 +77,14 @@ def save_simulation(report: dict):
     _db["simulations"].insert_one(dict(report))
 
 
-def latest_simulation(mode: str):
-    return _db["simulations"].find_one({"mode": mode}, {"_id": 0}, sort=[("created_at", DESCENDING)])
+def latest_simulation(mode: str, owners: list):
+    return _db["simulations"].find_one({"mode": mode, "owner": {"$in": owners}}, {"_id": 0},
+                                       sort=[("created_at", DESCENDING)])
 
 
-def clear_simulations(mode: str):
+def clear_simulations(mode: str, owners: list):
     # Records saved before there were two modes have no mode; remove those too.
-    _db["simulations"].delete_many({"mode": {"$in": [mode, None]}})
+    _db["simulations"].delete_many({"mode": {"$in": [mode, None]}, "owner": {"$in": owners}})
 
 
 def latest_recommendations():

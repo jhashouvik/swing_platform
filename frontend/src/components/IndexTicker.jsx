@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../auth';
 
 const number = value => Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -8,7 +9,7 @@ export default function IndexTicker({ api }) {
     let timer, stopped = false;
     async function refresh() {
       try {
-        const response = await fetch(`${api}/api/indices`);
+        const response = await apiFetch(`${api}/api/indices`);
         if (response.ok) { const payload = await response.json(); if (!stopped) setData(payload); }
       } catch { /* keep the last values and try again */ }
       if (!stopped) timer = setTimeout(refresh, 60000);

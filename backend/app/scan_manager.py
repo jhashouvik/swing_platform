@@ -20,10 +20,10 @@ def request_cancel(task_name):
         return True
 
 
-def forget_result(task_name):
+def forget_result(task_name, owner=None):
     """Drop a finished task's result, so a cleared result does not come back."""
     with _lock:
-        if _state["task"] == task_name and not _state["running"]:
+        if _state["task"] == task_name and _state["owner"] == owner and not _state["running"]:
             _state["result"] = None
 
 
@@ -33,7 +33,7 @@ def check_cancel():
 _state = {
     "running": False, "task": None, "status": "idle", "progress": 0,
     "total": 0, "message": "Ready", "started_at": None, "finished_at": None,
-    "result": None, "error": None,
+    "result": None, "error": None, "owner": None,
 }
 
 
@@ -72,13 +72,13 @@ def _run(task_name, fn):
             _state["running"] = False
 
 
-def start_task(task_name, fn):
+def start_task(task_name, fn, owner=None):
     with _lock:
         if _state["running"]:
             return {"accepted": False, **dict(_state)}
         _cancel.clear()
         _state.update(
-            running=True, task=task_name, status="running", progress=0, total=0,
+            running=True, task=task_name, owner=owner, status="running", progress=0, total=0,
             message="Starting " + task_name, started_at=datetime.now(timezone.utc).isoformat(),
             finished_at=None, result=None, error=None,
         )

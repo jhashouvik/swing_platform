@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Sun, Activity, ShieldCheck, TrendingUp, Award, FlaskConical } from 'lucide-react';
+import { apiFetch } from './auth';
+import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Activity, ShieldCheck, TrendingUp, Award, FlaskConical } from 'lucide-react';
 import RecommendationCard from './components/RecommendationCard';
 import IndexTicker from './components/IndexTicker';
 import Intelligence from './components/Intelligence';
@@ -100,18 +101,19 @@ function Learning({ data }) {
   </>;
 }
 
-export default function App() {
+export default function Dashboard({ user, onAccount, onSignOut }) {
+  const admin = user.role === 'admin';
   const [data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState('');
   const [sortHigh,setSortHigh]=useState(true),[advanced,setAdvanced]=useState(false),[task,setTask]=useState(null),[backtest,setBacktest]=useState(null),[tab,setTab]=useState('recommendations');
   async function load(){
     try{
-      const [latest,status,bt]=await Promise.all([fetch(`${API}/api/recommendations/latest`),fetch(`${API}/api/tasks/status`),fetch(`${API}/api/backtest/latest`)]);
+      const [latest,status,bt]=await Promise.all([apiFetch(`${API}/api/recommendations/latest`),apiFetch(`${API}/api/tasks/status`),apiFetch(`${API}/api/backtest/latest`)]);
       if(latest.ok)setData(await latest.json()); if(status.ok){const s=await status.json();setTask(s);setLoading(Boolean(s.running));} if(bt.ok){const b=await bt.json();if(b.available!==false)setBacktest(b);}
     }catch(e){setError(e.message);}
   }
   async function startTask(path){
     setError('');setLoading(true);
-    try{const response=await fetch(`${API}${path}`,{method:'POST'});const payload=await response.json();if(!response.ok)throw new Error(payload.detail||'Could not start task');setTask(payload);}
+    try{const response=await apiFetch(`${API}${path}`,{method:'POST'});const payload=await response.json();if(!response.ok)throw new Error(payload.detail||'Could not start task');setTask(payload);}
     catch(e){setError(e.message);setLoading(false);}
   }
   useEffect(()=>{load();},[]);
@@ -119,8 +121,8 @@ export default function App() {
   useEffect(()=>{
     const timer=setInterval(async()=>{
       try{
-        const latest=await fetch(`${API}/api/recommendations/latest`);if(latest.ok)setData(await latest.json());
-        if(tab==='backtest'){const bt=await fetch(`${API}/api/backtest/latest`);if(bt.ok){const b=await bt.json();if(b.available!==false)setBacktest(b);}}
+        const latest=await apiFetch(`${API}/api/recommendations/latest`);if(latest.ok)setData(await latest.json());
+        if(tab==='backtest'){const bt=await apiFetch(`${API}/api/backtest/latest`);if(bt.ok){const b=await bt.json();if(b.available!==false)setBacktest(b);}}
       }catch{/* keep what is on screen and try again */}
     },60000);
     return()=>clearInterval(timer);
@@ -131,7 +133,7 @@ export default function App() {
     let timer,stopped=false;
     async function refresh(){
       let open=true;
-      try{const response=await fetch(`${API}/api/tracker`);if(!response.ok)throw new Error('Could not load the tracker. Check the backend logs.');
+      try{const response=await apiFetch(`${API}/api/tracker`);if(!response.ok)throw new Error('Could not load the tracker. Check the backend logs.');
         const payload=await response.json();open=payload.market_open;if(!stopped){setTracker(payload);setTrackerError('');}}
       catch(e){if(!stopped)setTrackerError(e.message);}
       // keep checking slowly after hours, so it picks up the next session by itself
@@ -142,33 +144,33 @@ export default function App() {
   },[tab,data?.signal_date]);
   useEffect(()=>{
     if(!task?.running)return;
-    const timer=setInterval(async()=>{try{const response=await fetch(`${API}/api/tasks/status`);const status=await response.json();setTask(status);setLoading(Boolean(status.running));
+    const timer=setInterval(async()=>{try{const response=await apiFetch(`${API}/api/tasks/status`);const status=await response.json();setTask(status);setLoading(Boolean(status.running));
       if(!status.running){if(status.status==='failed')setError(status.error||'Task failed');
-        if(status.task==='scan'&&status.status==='completed'){const latest=await fetch(`${API}/api/recommendations/latest`);if(latest.ok)setData(await latest.json());}
-        if(status.task==='backtest'&&status.status==='completed'){const latest=await fetch(`${API}/api/backtest/latest`);setBacktest(latest.ok?await latest.json():status.result);setTab('backtest');}}
+        if(status.task==='scan'&&status.status==='completed'){const latest=await apiFetch(`${API}/api/recommendations/latest`);if(latest.ok)setData(await latest.json());}
+        if(status.task==='backtest'&&status.status==='completed'){const latest=await apiFetch(`${API}/api/backtest/latest`);setBacktest(latest.ok?await latest.json():status.result);setTab('backtest');}}
     }catch(e){setError(e.message);}},2000);return()=>clearInterval(timer);
   },[task?.running,task?.task]);
   const recommendations=data?.recommendations||[],best=[...recommendations].sort((a,b)=>b.score-a.score)[0];
   const visible=useMemo(()=>recommendations.filter(x=>x.symbol?.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sortHigh?b.score-a.score:a.score-b.score),[recommendations,query,sortHigh]);
   const sentiment=data?.market_sentiment;
-  return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div><div className="nav-right"><span>Dashboard</span><span className="nav-icon"><Sun size={18}/></span><span className="avatar">SW</span></div></header>
+  return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div><div className="nav-right"><span className="nav-user">{user.username} · {user.role}</span><button className="plain-btn" onClick={onAccount}>{admin?'Admin':'Account'}</button><button className="plain-btn" onClick={onSignOut}>Sign out</button></div></header>
     <IndexTicker api={API}/>
-    <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div><button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button></div>
+    <section className="content"><div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div>{admin&&<button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button>}</div>
       {sentiment&&<section className="sentiment"><div><small>MARKET-AWARE ENGINE</small><b>{sentiment.regime?.replaceAll('_',' ').toUpperCase()} · {formatWhole(sentiment.score)}/100</b></div><span>Breadth {formatWhole(sentiment.breadth_pct)}%</span><span>NIFTY 20D {formatWhole(sentiment.nifty_20d_return_pct)}%</span><span>Bank 20D {formatWhole(sentiment.bank_20d_return_pct)}%</span><span>India VIX {formatWhole(sentiment.india_vix)}</span></section>}
       <Intelligence api={API} leftOut={data?.left_out}/>
       <section className="metrics"><div className="metric"><div><Activity size={16}/> Active signals</div><strong>{recommendations.length}</strong><small>{data?.qualified_count??0} passed filters</small></div><div className="metric"><div><ShieldCheck size={16}/> Trust winner</div><strong>{best?.symbol||'—'}</strong><small>{best? `Score ${formatWhole(best.score)}/100`:'Awaiting qualified setup'}</small></div><div className="metric"><div><TrendingUp size={16}/> Growth leader</div><strong>{best?.symbol||'—'}</strong><small>{best?(best.target?`Target ${formatWhole(best.target)}`:'Exit on bounce'):'No active setup'}</small></div><div className="metric"><div><Award size={16}/> Top pick</div><strong>{best?.symbol||'—'}</strong><small>{best?'Highest ranked candidate':'Awaiting scan'}</small></div></section>
       <section className="board"><div className="toolbar"><div className="tabs"><button className={tab==='recommendations'?'tab active':'tab'} onClick={()=>setTab('recommendations')}>Recommendations</button>{tab==='recommendations'&&<button className={advanced?'tab toggled':'tab'} aria-pressed={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced</button>}<button className={tab==='tracker'?'tab active':'tab'} onClick={()=>setTab('tracker')}>Tracker</button><button className={tab==='backtest'?'tab active':'tab'} onClick={()=>setTab('backtest')}>Backtest</button><button className={tab==='simulation'?'tab active':'tab'} onClick={()=>setTab('simulation')}>Simulation</button></div>
-        <div className="tools">{tab==='recommendations'&&<><div className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stocks…"/></div><button className="icon-btn" title="Toggle advanced details" onClick={()=>setAdvanced(!advanced)}><SlidersHorizontal size={17}/></button><button className="icon-btn" title="Sort by score" onClick={()=>setSortHigh(!sortHigh)}><ArrowUpDown size={17}/></button></>}<button className="icon-btn" title="Run historical backtest" onClick={()=>{setTab('backtest');startTask('/api/backtest/run');}} disabled={loading}><FlaskConical size={17}/></button></div></div>
+        <div className="tools">{tab==='recommendations'&&<><div className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stocks…"/></div><button className="icon-btn" title="Toggle advanced details" onClick={()=>setAdvanced(!advanced)}><SlidersHorizontal size={17}/></button><button className="icon-btn" title="Sort by score" onClick={()=>setSortHigh(!sortHigh)}><ArrowUpDown size={17}/></button></>}{admin&&<button className="icon-btn" title="Run historical backtest" onClick={()=>{setTab('backtest');startTask('/api/backtest/run');}} disabled={loading}><FlaskConical size={17}/></button>}</div></div>
         {task?.running&&task.task!=='simulation'&&<div className="task-status"><b>{task.task==='backtest'?'Historical backtest':'Market scan'}:</b> {task.message} <span>{task.progress}/{task.total||'—'}</span></div>}{error&&<div className="error">{error}</div>}
         {tab==='recommendations'?<><div className="caption">NIFTY 500 · Technical + market regime scoring <span>{data?.signal_date?`Based on the ${formatDay(data.signal_date)} close · buy in the next session${data.learned_ranking?' · ranked by learned model':''}`:'No scan yet'}</span></div>
-          {visible.length?<div className="cards">{visible.map((item,index)=><RecommendationCard key={item.symbol} item={item} rank={index+1} advanced={advanced} closeDate={shortDay(data?.signal_date)}/>)}</div>:<div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2><p>{data?.pipeline_message||'Run a market scan. A new set is published once after each market close.'}</p><button className="secondary-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button></div>}</>
-        :tab==='tracker'?<Tracker data={tracker} error={trackerError}/>:tab==='simulation'?<Simulation api={API}/>:<section className="backtest-result"><div className="backtest-heading"><h2>Historical backtest · up to {backtest?.recommendations_per_date||4} picks per date</h2><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>
+          {visible.length?<div className="cards">{visible.map((item,index)=><RecommendationCard key={item.symbol} item={item} rank={index+1} advanced={advanced} closeDate={shortDay(data?.signal_date)}/>)}</div>:<div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2><p>{data?.pipeline_message||'Run a market scan. A new set is published once after each market close.'}</p>{admin&&<button className="secondary-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button>}</div>}</>
+        :tab==='tracker'?<Tracker data={tracker} error={trackerError}/>:tab==='simulation'?<Simulation api={API}/>:<section className="backtest-result"><div className="backtest-heading"><h2>Historical backtest · up to {backtest?.recommendations_per_date||4} picks per date</h2>{admin&&<button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button>}</div>
           {backtest?<><p className="note">Strategy: <b>{backtest.strategy||'momentum'}</b> · {backtest.period} of data · after {formatWhole(backtest.round_trip_cost_bps)} bps costs{backtest.data_as_of&&<> · prices up to <b>{formatDay(backtest.data_as_of)}</b></>}</p>
             {backtest.stats_through&&<p className="note">The totals below include signals up to {formatDay(backtest.stats_through)}. Newer picks are listed further down and counted once their holding period ends.</p>}
             <div className="backtest-grid">{[['Total return','total_return_pct','%'],['Win rate','win_rate_pct','%'],['Avg per trade','average_return_pct','%'],['Profit factor','profit_factor',''],['Trades','trades','']].map(([label,key,unit])=>{const value=backtest.summary?.[key];const signed=key==='total_return_pct'||key==='average_return_pct';return <div key={key}><small>{label}</small><b className={signed&&value!=null?(value<0?'loss':'gain'):''}>{value==null?'—':`${key==='profit_factor'||key==='average_return_pct'?formatNetReturn(value):formatWhole(value)}${unit}`}</b></div>;})}</div>
             {backtest.walk_forward?.available&&<><h3>Consistency over time</h3><div className="table-wrap"><table><thead><tr><th>Period</th><th>Trades</th><th>Win rate</th><th>Avg per trade</th><th>Profit factor</th></tr></thead><tbody>{['train','validation','test'].map(split=>{const m=backtest.walk_forward[split];return <tr key={split}><td className="cap">{split}</td><td>{formatWhole(m.trades)}</td><td>{formatWhole(m.win_rate_pct)}%</td><td className={m.average_return_pct<0?'loss':'gain'}>{formatNetReturn(m.average_return_pct)}%</td><td>{formatNetReturn(m.profit_factor)}</td></tr>;})}</tbody></table></div></>}
             <p className="note">Profit factor below 1 means the strategy lost money. {backtest.mongo_status}</p>
-            <Learning data={backtest.learning}/><h3>Last 10 trading days</h3><p className="note"><b>Shown to you</b>: the picks published that day, with the target and stop on their cards. <b>Simulated</b>: no set was saved, so the backtest rebuilt it. The totals above are always simulated.</p><RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
+            <Learning data={backtest.learning}/><h3>Last 10 trading days</h3><p className="note"><b>Shown to you</b>: the picks published that day, with the target and stop on their cards. <b>Simulated</b>: no set was saved, so the backtest rebuilt it. The totals above are always simulated.</p><RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p>{admin&&<button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button>}</div>}</section>}
       </section><footer>Research only · Not investment advice · Hypothetical backtests use estimated costs and do not predict results.</footer>
     </section></main>;
 }

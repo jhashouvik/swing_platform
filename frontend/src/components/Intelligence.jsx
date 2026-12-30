@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../auth';
 
 const day = value => new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 
@@ -8,7 +9,7 @@ export default function Intelligence({ api, leftOut }) {
     let timer, stopped = false;
     async function refresh() {
       try {
-        const response = await fetch(`${api}/api/intelligence`);
+        const response = await apiFetch(`${api}/api/intelligence`);
         if (response.ok) { const payload = await response.json(); if (!stopped) setData(payload); }
       } catch { /* keep the last values */ }
       if (!stopped) timer = setTimeout(refresh, 900000);

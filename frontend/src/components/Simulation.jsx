@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../auth';
 import DatePicker from './DatePicker';
 
 const money = value => value == null ? '—' : Math.round(value).toLocaleString('en-IN');
@@ -86,7 +87,7 @@ export default function Simulation({ api }) {
   const keep = result => setReports(all => ({ ...all, [result.mode]: result }));
 
   const loadCalendar = async () => {
-    const response = await fetch(`${api}/api/simulation/calendar`);
+    const response = await apiFetch(`${api}/api/simulation/calendar`);
     if (!response.ok) return;
     const next = await response.json();
     setCalendar(next);
@@ -95,11 +96,11 @@ export default function Simulation({ api }) {
   };
   const loadLatest = async () => {
     for (const kind of ['forward', 'replay']) {
-      const response = await fetch(`${api}/api/simulation/latest?mode=${kind}`);
+      const response = await apiFetch(`${api}/api/simulation/latest?mode=${kind}`);
       if (response.ok) { const payload = await response.json(); if (payload.summary) keep(payload); }
     }
   };
-  const status = async () => (await fetch(`${api}/api/tasks/status`)).json();
+  const status = async () => (await apiFetch(`${api}/api/tasks/status`)).json();
 
   async function watch(isStopped) {
     while (!isStopped()) {
@@ -126,7 +127,7 @@ export default function Simulation({ api }) {
   }, []);
 
   async function post(path, body) {
-    const response = await fetch(`${api}${path}`, { method: 'POST', ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+    const response = await apiFetch(`${api}${path}`, { method: 'POST', ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
     const payload = await response.json();
     if (!response.ok) throw new Error(Array.isArray(payload.detail) ? payload.detail.map(d => `${d.loc?.slice(1).join(' ')} ${d.msg.replace('Value error, ', '')}`.trim()).join('. ') : payload.detail || 'Request failed');
   }

@@ -157,3 +157,20 @@ The holiday list is in `backend/app/market/calendar.py`; extend it when NSE publ
 
 **Cancel** stops a running simulation and **Clear** deletes the saved result. The picks used to buy on a day come
 from the previous trading day's close. A pick that opens outside its range is skipped, not carried over.
+
+## Login and users
+
+Every `/api` route needs a sign-in; `/health` stays open. Set these on the **backend** service:
+
+```
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<8 or more characters>
+```
+
+The first admin is created from them at the first sign-in. Changing the variable later does not change an
+existing password; use **Admin > Change your password**.
+
+- **Admin:** everything, including Run scan, Run backtest, users and login history.
+- **User:** views the dashboard and runs their own simulation.
+- Five wrong passwords lock that username for 15 minutes. Sessions last 7 days.
+

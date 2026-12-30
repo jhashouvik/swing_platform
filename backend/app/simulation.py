@@ -297,9 +297,9 @@ def _waiting_report(request, published, now):
     return report
 
 
-def _finish(report, request, save):
+def _finish(report, request, save, owner):
     report.update(
-        mode="forward" if request.start_date else "replay", created_at=datetime.now(timezone.utc).isoformat(),
+        owner=owner, mode="forward" if request.start_date else "replay", created_at=datetime.now(timezone.utc).isoformat(),
         request=request.model_dump(), weights=[round(w * 100, 1) for w in request.weights()],
         strategy=settings.strategy,
     )
@@ -312,7 +312,7 @@ def _finish(report, request, save):
     return report
 
 
-def run_simulation(request, progress_callback):
+def run_simulation(request, progress_callback, owner=None):
     from .db import recommendation_history, save_simulation  # imported late: connects to MongoDB on import
     progress = progress_callback
     forward = bool(request.start_date)
@@ -320,7 +320,7 @@ def run_simulation(request, progress_callback):
     # A forward run only trusts sets that were on screen before the open they are bought at.
     published = _published_picks(recommendation_history(limit=300), in_time_only=forward)
     if forward and now < datetime.combine(date.fromisoformat(request.start_date), DATA_SETTLED, IST):
-        return _finish(_waiting_report(request, published, now), request, save_simulation)
+        return _finish(_waiting_report(request, published, now), request, save_simulation, owner)
     provider = YahooEodProvider()
     fetch = lambda symbols, size=50: provider.fetch_many(symbols, period="2y", chunk_size=size, auto_adjust=False)
 
@@ -393,4 +393,4 @@ def run_simulation(request, progress_callback):
         published_days=sum(d in published for d in signal_days), rebuilt_days=len(missing),
         no_pick_days=[sessions[i] for i in range(start, start + len(window)) if sessions[i - 1] not in published] if forward else [],
     )
-    return _finish(report, request, save_simulation)
+    return _finish(report, request, save_simulation, owner)
