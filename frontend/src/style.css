@@ -130,3 +130,24 @@ table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-tra
 .briefing-news article>small{font-size:11px;color:#958b82;white-space:nowrap}
 .briefing-disclaimer{margin:14px 0 0;color:#92877e;font-size:11px;line-height:1.5}
 @media(max-width:650px){.briefing-toggle{gap:11px;padding:14px 14px 14px 17px}.briefing-mark{width:39px;height:39px;font-size:22px}.briefing-eyebrow{font-size:9px}.briefing-main strong{font-size:14px}.briefing-main small{font-size:11px}.briefing-action{font-size:0;gap:2px}.briefing-action span{font-size:17px}.briefing-expanded{padding:0 14px 15px 17px}.briefing-news article{grid-template-columns:1fr auto;gap:4px 8px}.briefing-news article>span{grid-column:1/-1}.briefing-news article>a{font-size:12px}}
+
+
+/* Keep the morning briefing and global headlines together just below the index ticker. */
+.daily-briefing{
+  margin:0 0 12px;
+  border:1px solid #e9e4df;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 2px 8px #3b2c1d05;
+}
+.daily-briefing:before{display:none}
+.briefing-toggle{padding:15px 18px}
+.briefing-toggle:hover{background:#faf8f5}
+.briefing-mark{width:42px;height:42px;border-radius:11px;background:#f4efe9}
+.briefing-expanded{border-top:1px solid #eee8e2}
+.briefing-action{padding:8px 12px;border:1px solid #e8e2dc;border-radius:8px;background:#faf8f5;color:#5f5145}
+.intel{margin:0 0 22px;border-radius:12px;box-shadow:0 2px 8px #3b2c1d05}
+@media(max-width:650px){
+  .briefing-toggle{padding:13px 14px}
+  .briefing-action{padding:7px 9px}
+}
