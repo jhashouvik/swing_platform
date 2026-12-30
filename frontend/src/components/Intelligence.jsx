@@ -14,7 +14,7 @@ const timestamp = value => value ? new Date(value).toLocaleString('en-IN', {
   day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true,
 }) : '—';
 
-function DailyBriefing({ api }) {
+export function DailyBriefing({ api }) {
   const [briefing, setBriefing] = useState(null);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
@@ -78,9 +78,8 @@ export default function Intelligence({ api, leftOut }) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [api]);
 
-  if (!data && !leftOut?.length) return <DailyBriefing api={api} />;
+  if (!data && !leftOut?.length) return null;
   return <section className="intel">
-    <DailyBriefing api={api} />
     {data && <>
       <div className="intel-head"><small>GLOBAL CUES</small><span className={`badge mood-${data.global.mood}`}>{data.global.mood}</span>
         <small>News mood: {data.news.label}{data.news.reason && ` · ${data.news.reason}`}</small></div>
