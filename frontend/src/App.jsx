@@ -86,6 +86,18 @@ function Tracker({ data, error }) {
   </section>;
 }
 
+function Learning({ data }) {
+  if (!data) return null;
+  const rows = [['Current ranking', data.current], ['Learned ranking', data.learned]].filter(([, m]) => m);
+  return <>
+    <h3>Self-learning</h3>
+    <p className="note"><span className={`badge ${data.active ? 'target' : ''}`}>{data.active ? 'In use for new picks' : 'Not in use'}</span> {data.reason}{data.active && !data.profitable && ' It still loses money on average.'}</p>
+    {rows.length > 0 && <div className="table-wrap"><table><thead><tr><th>Unseen data since {formatDay(data.holdout_from)}</th><th>Trades</th><th>Win rate</th><th>Avg per trade</th><th>Profit factor</th></tr></thead>
+      <tbody>{rows.map(([label, m]) => <tr key={label}><td>{label}</td><td>{m.trades}</td><td>{m.win_rate_pct ?? '—'}%</td><td>{m.average_return_pct ?? '—'}%</td><td>{m.profit_factor ?? '—'}</td></tr>)}</tbody></table></div>}
+    {data.weaknesses?.length > 0 && <p className="note">Where past trades did worst: {data.weaknesses.map(w => `${w.condition} (${w.average_return_pct}% avg)`).join(' · ')}</p>}
+  </>;
+}
+
 export default function App() {
   const [data,setData]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState('');
   const [sortHigh,setSortHigh]=useState(true),[advanced,setAdvanced]=useState(false),[task,setTask]=useState(null),[backtest,setBacktest]=useState(null),[tab,setTab]=useState('recommendations');
@@ -136,7 +148,7 @@ export default function App() {
       <section className="board"><div className="toolbar"><div className="tabs"><button className={tab==='recommendations'?'tab active':'tab'} onClick={()=>setTab('recommendations')}>Recommendations</button>{tab==='recommendations'&&<button className={advanced?'tab toggled':'tab'} aria-pressed={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced</button>}<button className={tab==='tracker'?'tab active':'tab'} onClick={()=>setTab('tracker')}>Tracker</button><button className={tab==='backtest'?'tab active':'tab'} onClick={()=>setTab('backtest')}>Backtest</button></div>
         <div className="tools">{tab==='recommendations'&&<><div className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search stocks…"/></div><button className="icon-btn" title="Toggle advanced details" onClick={()=>setAdvanced(!advanced)}><SlidersHorizontal size={17}/></button><button className="icon-btn" title="Sort by score" onClick={()=>setSortHigh(!sortHigh)}><ArrowUpDown size={17}/></button></>}<button className="icon-btn" title="Run historical backtest" onClick={()=>{setTab('backtest');startTask('/api/backtest/run');}} disabled={loading}><FlaskConical size={17}/></button></div></div>
         {task?.running&&<div className="task-status"><b>{task.task==='backtest'?'Historical backtest':'Market scan'}:</b> {task.message} <span>{task.progress}/{task.total||'—'}</span></div>}{error&&<div className="error">{error}</div>}
-        {tab==='recommendations'?<><div className="caption">NIFTY 500 · Technical + market regime scoring <span>{data?.signal_date?`Based on the ${formatDay(data.signal_date)} close · buy in the next session`:'No scan yet'}</span></div>
+        {tab==='recommendations'?<><div className="caption">NIFTY 500 · Technical + market regime scoring <span>{data?.signal_date?`Based on the ${formatDay(data.signal_date)} close · buy in the next session${data.learned_ranking?' · ranked by learned model':''}`:'No scan yet'}</span></div>
           {visible.length?<div className="cards">{visible.map((item,index)=><RecommendationCard key={item.symbol} item={item} rank={index+1} advanced={advanced} closeDate={shortDay(data?.signal_date)}/>)}</div>:<div className="empty"><ShieldCheck size={29}/><h2>No qualified recommendations yet</h2><p>{data?.pipeline_message||'Run a market scan. A new set is published once after each market close.'}</p><button className="secondary-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={15}/> Run market scan</button></div>}</>
         :tab==='tracker'?<Tracker data={tracker} error={trackerError}/>:<section className="backtest-result"><div className="backtest-heading"><h2>Historical backtest · up to {backtest?.recommendations_per_date||4} picks per date</h2><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>
           {backtest?<><p className="note">Strategy: <b>{backtest.strategy||'momentum'}</b> · {backtest.period} of data · after {formatWhole(backtest.round_trip_cost_bps)} bps costs{backtest.data_as_of&&<> · prices up to <b>{formatDay(backtest.data_as_of)}</b></>}</p>
@@ -144,7 +156,7 @@ export default function App() {
             <div className="backtest-grid">{[['Total return','total_return_pct','%'],['Win rate','win_rate_pct','%'],['Avg per trade','average_return_pct','%'],['Profit factor','profit_factor',''],['Trades','trades','']].map(([label,key,unit])=>{const value=backtest.summary?.[key];const signed=key==='total_return_pct'||key==='average_return_pct';return <div key={key}><small>{label}</small><b className={signed&&value!=null?(value<0?'loss':'gain'):''}>{value==null?'—':`${key==='profit_factor'||key==='average_return_pct'?formatNetReturn(value):formatWhole(value)}${unit}`}</b></div>;})}</div>
             {backtest.walk_forward?.available&&<><h3>Consistency over time</h3><div className="table-wrap"><table><thead><tr><th>Period</th><th>Trades</th><th>Win rate</th><th>Avg per trade</th><th>Profit factor</th></tr></thead><tbody>{['train','validation','test'].map(split=>{const m=backtest.walk_forward[split];return <tr key={split}><td className="cap">{split}</td><td>{formatWhole(m.trades)}</td><td>{formatWhole(m.win_rate_pct)}%</td><td className={m.average_return_pct<0?'loss':'gain'}>{formatNetReturn(m.average_return_pct)}%</td><td>{formatNetReturn(m.profit_factor)}</td></tr>;})}</tbody></table></div></>}
             <p className="note">Profit factor below 1 means the strategy lost money. {backtest.mongo_status}</p>
-            <h3>Last 10 trading days</h3><RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
+            <Learning data={backtest.learning}/><h3>Last 10 trading days</h3><RecentDays days={backtest.recent_days}/></>:<div className="empty"><FlaskConical size={28}/><h2>No backtest report yet</h2><p>Run the historical simulation with portfolio limits and estimated trading costs.</p><button className="secondary-btn" onClick={()=>startTask('/api/backtest/run')} disabled={loading}>Run backtest</button></div>}</section>}
       </section><footer>Research only · Not investment advice · Hypothetical backtests use estimated costs and do not predict results.</footer>
     </section></main>;
 }

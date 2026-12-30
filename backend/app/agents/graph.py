@@ -25,7 +25,7 @@ def explain_candidates(state: ScanState):
     )
     explained = []
     for item in candidates:
-        facts = {k: v for k, v in item.items() if k != "intelligence"}
+        facts = {k: v for k, v in item.items() if k not in ("intelligence", "features")}
         prompt = (
             "Say why this stock qualified, in one sentence of at most 25 words. "
             "Use only supplied facts. Do not alter or invent entry, target, stop, score, "

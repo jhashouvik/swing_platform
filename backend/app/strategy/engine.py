@@ -1,3 +1,4 @@
+from ..learning.model import signal_features
 from .indicators import calculate_indicators
 
 
@@ -8,10 +9,14 @@ def score_indicated_row(symbol: str, r, benchmark_return_20=None, capital_inr=10
                         strategy="momentum", benchmark_uptrend=True):
     """Shared by live scan and backtest, so both apply identical rules."""
     if strategy == "momentum":
-        return _score_momentum(symbol, r, benchmark_return_20, capital_inr, market_sentiment)
-    if strategy in ("pullback", "breakout"):
-        return _score_atr(symbol, r, benchmark_return_20, capital_inr, market_sentiment, strategy, benchmark_uptrend)
-    raise ValueError(f"Unknown strategy '{strategy}'; choose one of {STRATEGIES}")
+        candidate = _score_momentum(symbol, r, benchmark_return_20, capital_inr, market_sentiment)
+    elif strategy in ("pullback", "breakout"):
+        candidate = _score_atr(symbol, r, benchmark_return_20, capital_inr, market_sentiment, strategy, benchmark_uptrend)
+    else:
+        raise ValueError(f"Unknown strategy '{strategy}'; choose one of {STRATEGIES}")
+    if candidate:
+        candidate["features"] = signal_features(r, benchmark_return_20, (market_sentiment or {}).get("score", 50))
+    return candidate
 
 
 def _score_atr(symbol, r, benchmark_return_20, capital_inr, market_sentiment, strategy, benchmark_uptrend):

@@ -6,10 +6,11 @@ from .market.provider import YahooEodProvider, completed_bars
 from .market.universe_sync import refresh_nifty500
 from .strategy.engine import evaluate_symbol
 from .agents.graph import build_graph
-from .db import save_recommendation_run, recommendation_history, india_today
+from .db import save_recommendation_run, recommendation_history, india_today, latest_model
 from .tracker import signal_cutoff
 from .intelligence.global_markets import global_snapshot
 from .intelligence.screen import screen
+from .learning.model import apply_learning
 from .config import settings
 from .scan_manager import update_progress
 from .market.sentiment import calculate_market_sentiment
@@ -74,6 +75,8 @@ def run_scan(progress_callback=None):
         if index % 25 == 0 or index == len(symbols):
             progress(index, len(symbols), f"Evaluated {index}/{len(symbols)} symbols; {len(qualified)} qualified")
     qualified.sort(key=lambda x: (x["score"], x["rank_value"]), reverse=True)
+    qualified, learned_ranking = apply_learning(
+        qualified, latest_model(settings.strategy), settings.learning_enabled)
     progress(len(symbols), len(symbols), "Checking news and results dates for the shortlist")
     selected, left_out = screen(qualified, signal_date, settings.max_recommendations, settings.intelligence_filter)
     try:
@@ -101,7 +104,7 @@ def run_scan(progress_callback=None):
         "universe": "NIFTY 500", "universe_count": len(symbols), "market_data_count": len(market),
         "qualified_count": len(qualified), "selected_count": len(selected), "capital_inr": settings.capital_inr,
         "market_sentiment": sentiment, "recommendations": recommendations,
-        "global_context": global_context, "left_out": left_out,
+        "global_context": global_context, "learned_ranking": learned_ranking, "left_out": left_out,
         "selection_count": len(recommendations), "daily_locked": True,
         "strategy": settings.strategy, "status": "research_only",
         "pipeline_message": f"{len(qualified)} passed filters; {len(left_out)} left out on news or results; {len(recommendations)} published.",

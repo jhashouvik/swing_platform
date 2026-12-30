@@ -51,6 +51,15 @@ def save_backtest(run: dict, days: list[dict]):
         collection.delete_many({"strategy": run["strategy"], "run_id": {"$ne": run["run_id"]}})
 
 
+def save_model(document: dict):
+    _db["learning_models"].insert_one(dict(document))
+
+
+def latest_model(strategy: str):
+    """The newest training run. If it did not pass its check, no model is used."""
+    return _db["learning_models"].find_one({"strategy": strategy}, {"_id": 0}, sort=[("created_at", DESCENDING)])
+
+
 def latest_recommendations():
     doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)])
     if not doc: return None

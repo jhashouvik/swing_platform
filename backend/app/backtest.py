@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
 from .config import settings
+from .learning.model import train
 from .market.provider import YahooEodProvider, completed_bars
 from .strategy.indicators import calculate_indicators
 from .strategy.engine import STRATEGIES, score_indicated_row
@@ -232,6 +233,22 @@ def _store_in_mongo(report, days):
         return f"Not saved to MongoDB: {str(exc)[:200]}"
 
 
+def _learn(signals, strategy, cost_bps, limit):
+    """Retrain on this history and keep the result in MongoDB."""
+    try:
+        result = train(signals, cost_bps, limit)
+    except Exception as exc:
+        print(f"Learning step failed: {exc}")
+        return {"active": False, "reason": f"Learning step failed: {str(exc)[:200]}"}
+    try:
+        from .db import save_model
+        save_model({**result, "strategy": strategy, "created_at": datetime.now(timezone.utc)})
+    except Exception as exc:
+        print(f"Could not save the learned model: {exc}")
+        result = {**result, "active": False, "reason": "Could not save the model to MongoDB."}
+    return {k: v for k, v in result.items() if k != "model"}
+
+
 def _walk_forward_report(frame, limit, capital_inr, max_positions, cost_bps):
     dates = sorted(frame.signal_date.unique()) if not frame.empty else []
     if len(dates) < 20:
@@ -331,6 +348,7 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
                 "entry_low": candidate["entry_low"], "entry_high": candidate["entry_high"], "hold_days": hold,
                 # Only finished holding windows count in the statistics; newer ones would skew them.
                 "matured": i + hold <= len(x) - 1,
+                "features": candidate.get("features"),
             }
             if i == len(x) - 1:
                 signals.append({**record, "filled": False, "status": "awaiting_entry", "entry_date": day, "exit_date": day})
@@ -357,6 +375,12 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         completed += 1
         if completed % 25 == 0 or completed == len(indexed): progress(completed, len(indexed), f"Backtested {completed}/{len(indexed)} symbols; {len(signals)} signals")
 
+    learning = None
+    if save:
+        progress(len(indexed), len(indexed), "Learning from past trades")
+        learning = _learn(signals, strategy, max(float(settings.backtest_round_trip_cost_bps), 0), max(1, settings.max_recommendations))
+    for signal in signals:
+        signal.pop("features", None)
     finished = [s for s in signals if s["matured"]]
     frame = pd.DataFrame(finished)
     trades = [s for s in finished if s["filled"]]
@@ -404,6 +428,7 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
         "market_data_count": len(market),
         "recommendations_per_date": daily_limit,
         "round_trip_cost_bps": cost_bps,
+        "learning": learning,
         "data_as_of": pd.Timestamp(all_dates[-1]).strftime("%Y-%m-%d") if all_dates else None,
         "stats_through": max((s["signal_date"] for s in finished), default=None),
         "recent_days": _recent_days(signals, all_dates, daily_limit, cost_bps),

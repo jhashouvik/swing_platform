@@ -97,3 +97,11 @@ The backtest tab lists the last 10 trading sessions with each pick's status (wai
 - With `INTELLIGENCE_FILTER=true`, shortlisted stocks with negative news or results within 7 days are left out.
 
 The backtest does not include news or results filtering, because historical values are not stored. Its effect is unproven until you compare live results over time. FII/DII flows are not included.
+
+## Self-learning
+
+Each backtest, and a weekly job on Saturday 08:00, retrains a small model on every past signal: which setups made or lost money. It is compared with the current ranking on the latest quarter of dates, which it did not train on. It ranks live picks only if it gains at least 0.1 percentage points per trade over 200 or more trades, with a t-statistic of 2 or more. Otherwise picks stay as before. Each run is stored in `learning_models`.
+
+It only re-orders stocks that already pass the rules. It does not create new rules, and it cannot make a losing strategy profitable by itself. Repeated weekly checks on overlapping data make a lucky pass more likely over time, so compare live results in the Tracker too.
+
+To run it now: `docker compose run --rm backend python -m app.learning.retrain`
