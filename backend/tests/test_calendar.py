@@ -1,0 +1,46 @@
+import unittest
+from datetime import date, datetime
+
+from app.market.calendar import IST, buy_day_range, check_buy_day, previous_trading_day
+from app.simulation import SimulationRequest, _published_picks, _waiting_report
+
+WED_EVENING = datetime(2026, 12, 30, 16, 30, tzinfo=IST)
+
+
+def saved_set(signal_date, created_utc):
+    return {"signal_date": signal_date, "created_at": datetime.fromisoformat(created_utc), "recommendations": [
+        {"symbol": "A", "close": 100, "entry_low": 99, "entry_high": 101, "target": 103, "stop_loss": 98}]}
+
+
+class CalendarTests(unittest.TestCase):
+    def test_today_is_allowed_only_before_the_open(self):
+        self.assertEqual(buy_day_range(datetime(2026, 12, 30, 8, 30, tzinfo=IST))[0], date(2026, 12, 30))
+        self.assertEqual(buy_day_range(WED_EVENING)[0], date(2026, 12, 31))
+
+    def test_passed_weekend_holiday_and_far_dates_are_refused(self):
+        check_buy_day("2027-01-15", WED_EVENING)
+        for value in ("2026-12-30", "2027-01-02", "2027-01-26", "2027-06-01"):
+            with self.assertRaises(ValueError, msg=value):
+                check_buy_day(value, WED_EVENING)
+
+    def test_picks_come_from_the_trading_day_before(self):
+        self.assertEqual(previous_trading_day(date(2027, 1, 27)), date(2027, 1, 25))
+
+    def test_future_start_waits_until_the_close_before_it(self):
+        request = SimulationRequest(amount=50000, stocks=1, days=15, start_date="2027-01-15")
+        older = _published_picks([saved_set("2026-12-30", "2026-12-30T10:45:00")])
+        report = _waiting_report(request, older, WED_EVENING)
+        self.assertEqual((report["status"], report["signal_date"], report["next_orders"]),
+                         ("waiting_for_picks", "2027-01-14", []))
+        ready = _published_picks([saved_set("2027-01-14", "2027-01-14T10:45:00")])
+        report = _waiting_report(request, ready, WED_EVENING)
+        self.assertEqual((report["status"], report["next_orders"][0]["symbol"]), ("orders_ready", "A"))
+
+    def test_a_set_saved_after_the_open_is_not_used_going_forward(self):
+        late = [saved_set("2026-12-29", "2026-12-30T05:00:00")]  # 10:30 in India
+        self.assertEqual(_published_picks(late, in_time_only=True), {})
+        self.assertIn("2026-12-29", _published_picks(late))
+
+
+if __name__ == "__main__":
+    unittest.main()

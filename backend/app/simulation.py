@@ -8,7 +8,7 @@ Rules, in the order they happen each session:
 3. Money from a sale is available again from the next session, with the profit or loss in it.
 """
 import csv
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from math import floor
 from pathlib import Path
 from typing import Optional
@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .backtest import _exit_levels, _market_context, _resolve_day
 from .config import settings
+from .market.calendar import IST, DATA_SETTLED, ORDER_CUTOFF, next_trading_day, previous_trading_day
 from .market.intraday import IntradayResolver
 from .market.provider import YahooEodProvider, completed_bars
 from .scan_manager import check_cancel
@@ -34,7 +35,7 @@ class SimulationRequest(BaseModel):
     stocks: int = Field(ge=1, le=10)
     days: int = Field(ge=1, le=60, description="Trading sessions")
     split: str = ""  # e.g. "60:40"; blank means equal parts
-    start_date: Optional[str] = None  # blank means the latest `days` sessions
+    start_date: Optional[str] = None  # first buy day; blank replays the latest `days` sessions
     brokerage: float = Field(default=20, ge=0, le=500)  # per order, so 40 for a buy and a sell
     slippage_pct: float = Field(default=0.05, ge=0, le=1)
 
@@ -211,12 +212,23 @@ def simulate(request, sessions, picks_by_signal_date, bars, start_index, intrada
     }
 
 
-def _published_picks(documents):
+def _published_in_time(document, signal_day):
+    """Was the set saved before the open it would have been bought at?"""
+    created = document.get("created_at")
+    if created is None:
+        return False
+    if created.tzinfo is None:  # MongoDB returns naive UTC
+        created = created.replace(tzinfo=timezone.utc)
+    buy_day = next_trading_day(date.fromisoformat(signal_day))
+    return created < datetime.combine(buy_day, ORDER_CUTOFF, IST)
+
+
+def _published_picks(documents, in_time_only=False):
     """The picks actually shown, keyed by signal date, newest document first."""
     result = {}
     for document in documents:
         day = signal_cutoff(document)
-        if day in result:
+        if day in result or (in_time_only and not _published_in_time(document, day)):
             continue
         result[day] = [{
             "symbol": p["symbol"], "close": p.get("close"), "entry_low": p["entry_low"], "entry_high": p["entry_high"],
@@ -269,9 +281,46 @@ def _by_day(frame):
     return frame[["open", "high", "low", "close", "sma_5"]]
 
 
+def _waiting_report(request, published, now):
+    """A forward simulation whose first buy day has no closing prices yet: nothing can have traded."""
+    buy_date = date.fromisoformat(request.start_date)
+    signal_date = previous_trading_day(buy_date).isoformat()
+    report = simulate(request, [], {}, {}, 0)
+    ready = signal_date in published
+    report.update(
+        status="orders_ready" if ready else "waiting_for_picks",
+        buy_date=request.start_date, signal_date=signal_date,
+        next_orders=_next_orders(published.get(signal_date, []), [], request.stocks),
+        period_start=None, period_end=None, data_as_of=None, complete=False, nifty_return_pct=None,
+        published_days=int(ready), rebuilt_days=0, no_pick_days=[],
+    )
+    return report
+
+
+def _finish(report, request, save):
+    report.update(
+        mode="forward" if request.start_date else "replay", created_at=datetime.now(timezone.utc).isoformat(),
+        request=request.model_dump(), weights=[round(w * 100, 1) for w in request.weights()],
+        strategy=settings.strategy,
+    )
+    check_cancel()
+    try:
+        save(report)
+    except Exception as exc:
+        print(f"Could not save the simulation to MongoDB: {exc}")
+    report.pop("_id", None)
+    return report
+
+
 def run_simulation(request, progress_callback):
     from .db import recommendation_history, save_simulation  # imported late: connects to MongoDB on import
     progress = progress_callback
+    forward = bool(request.start_date)
+    now = datetime.now(IST)
+    # A forward run only trusts sets that were on screen before the open they are bought at.
+    published = _published_picks(recommendation_history(limit=300), in_time_only=forward)
+    if forward and now < datetime.combine(date.fromisoformat(request.start_date), DATA_SETTLED, IST):
+        return _finish(_waiting_report(request, published, now), request, save_simulation)
     provider = YahooEodProvider()
     fetch = lambda symbols, size=50: provider.fetch_many(symbols, period="2y", chunk_size=size, auto_adjust=False)
 
@@ -289,11 +338,11 @@ def run_simulation(request, progress_callback):
         start = len(sessions) - request.days
     signal_days = sessions[start - 1:start - 1 + request.days]
 
-    published = _published_picks(recommendation_history(limit=300))
-    missing = [d for d in signal_days if d not in published]
+    no_picks = [d for d in signal_days if d not in published]
+    missing = [] if forward else no_picks  # a forward run never invents picks after the fact
     with Path("data/nifty500_symbols.csv").open(newline="") as handle:
         universe = [r["symbol"].strip().upper() for r in csv.DictReader(handle) if r.get("symbol")]
-    wanted = universe if missing else sorted({p["symbol"] for d in signal_days for p in published[d]})
+    wanted = universe if missing else sorted({p["symbol"] for d in signal_days for p in published.get(d, [])})
     progress(1, 3, f"Downloading daily prices for {len(wanted)} stocks")
     market = {}
     for offset in range(0, len(wanted), 50):  # in batches, so Cancel takes effect quickly
@@ -328,20 +377,20 @@ def run_simulation(request, progress_callback):
         rows = benchmark.iloc[start:start + len(window)]
         nifty = round((float(rows["close"].iloc[-1]) / float(rows["open"].iloc[0]) - 1) * 100, 2)
     complete = len(window) == request.days
+
+    status, buy_date, signal_date, orders = "complete", None, None, []
+    if forward and not complete:
+        # Before the first session is in, the orders come from the close before the first buy day.
+        signal_date = sessions[-1] if window else previous_trading_day(date.fromisoformat(request.start_date)).isoformat()
+        buy_date = next_trading_day(date.fromisoformat(signal_date)).isoformat()
+        ready = signal_date in published
+        status = "orders_ready" if ready else "waiting_for_picks"
+        orders = _next_orders(published.get(signal_date, []), report["holdings"], request.stocks)
     report.update(
-        created_at=datetime.now(timezone.utc).isoformat(), request=request.model_dump(),
-        weights=[round(w * 100, 1) for w in request.weights()], strategy=settings.strategy,
+        status=status, buy_date=buy_date, signal_date=signal_date, next_orders=orders,
         period_start=window[0] if window else None, period_end=window[-1] if window else None,
         data_as_of=sessions[-1], complete=complete, nifty_return_pct=nifty,
         published_days=sum(d in published for d in signal_days), rebuilt_days=len(missing),
-        orders_from=None if complete else sessions[-1],
-        next_orders=[] if complete else _next_orders(
-            picks.get(sessions[-1], published.get(sessions[-1], [])), report["holdings"], request.stocks),
+        no_pick_days=[sessions[i] for i in range(start, start + len(window)) if sessions[i - 1] not in published] if forward else [],
     )
-    check_cancel()
-    try:
-        save_simulation(report)
-    except Exception as exc:
-        print(f"Could not save the simulation to MongoDB: {exc}")
-    report.pop("_id", None)
-    return report
+    return _finish(report, request, save_simulation)

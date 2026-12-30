@@ -140,17 +140,20 @@ The API has no login, so anyone with the address can start scans and backtests. 
 
 ## Invest simulation
 
-The **Simulation** tab replays an amount of paper money through the picks: choose the amount, number of
-stocks, split, trading days and (optionally) a start date.
+The **Simulation** tab moves paper money through the picks. It has two modes.
+
+- **Start from a date:** pick a first buy day that has not opened yet (the calendar blocks passed openings,
+  weekends and NSE holidays). It buys with the picks saved from the close before that day, waits until they
+  exist, and only uses sets that were saved before the open. Press **Update** after a close to move it on.
+- **Replay past days:** history over the latest sessions. Days without saved picks are rebuilt from past prices.
+
+The holiday list is in `backend/app/market/calendar.py`; extend it when NSE publishes a new year.
 
 - Buys at the open, only inside the pick's entry range, in whole shares.
 - Sells at the target, the stop or the end of the holding period; the money is used again from the next session.
 - Charges: brokerage per order (20 by default), STT, exchange and SEBI fees, stamp duty, GST, a 15.34
   depository charge per sale, and slippage. Tax on profit is estimated at 20.8%.
-- With no start date it replays the latest sessions. With a start date it runs from there; while the period
-  is unfinished, press **Start** again after a market close to move it forward.
+
 
 **Cancel** stops a running simulation and **Clear** deletes the saved result. The picks used to buy on a day come
 from the previous trading day's close. A pick that opens outside its range is skipped, not carried over.
-
-Days with a published set use exactly those picks. Other days are rebuilt from past prices.

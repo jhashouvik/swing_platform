@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import DatePicker from './DatePicker';
 
 const money = value => value == null ? '—' : Math.round(value).toLocaleString('en-IN');
 const exact = value => value == null ? '—' : Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -26,17 +27,20 @@ function ValueChart({ curve, invested }) {
 }
 
 function Orders({ report }) {
-  if (!report.next_orders?.length) return null;
-  const start = report.request.start_date;
+  if (report.mode !== 'forward' || report.complete) return null;
   const line = o => <li key={o.symbol}><b>{o.symbol}</b>: only if it opens between {exact(o.entry_low)} and {exact(o.entry_high)}</li>;
-  const backups = report.next_orders.filter(o => o.backup);
-  return <>
-    <h3>Orders for the first open after {day(report.orders_from)}</h3>
-    <p className="note">Picked from the {day(report.orders_from)} close.{start && report.sessions_done === 0 && ` Your first buy day is ${day(start)}. If there is a trading day between these two dates, press Start again after its close to get newer picks.`} If that day has already opened, press Start again once its closing prices are in (after 4 pm) to see what was bought.</p>
-    <ul>{report.next_orders.filter(o => !o.backup).map(line)}</ul>
-    {backups.length > 0 && <><p className="note">If one opens outside its range, take the next of these:</p><ul>{backups.map(line)}</ul></>}
-    <p className="note">If none opens in range, the money stays in cash and the next day's new picks are tried.</p>
-  </>;
+  if (report.status === 'waiting_for_picks') return <div className="sim-status">
+    <b>Waiting for picks. Nothing to buy yet.</b>
+    <p>The picks for {day(report.buy_date)} come from the {day(report.signal_date)} close, saved by the daily scan after 4 pm. Press Update after that.</p>
+  </div>;
+  const main = report.next_orders.filter(o => !o.backup), backups = report.next_orders.filter(o => o.backup);
+  return <div className="sim-status">
+    <b>Buy at the {day(report.buy_date)} open</b>
+    <p>Picked from the {day(report.signal_date)} close.</p>
+    {main.length === 0 ? <p>No new buy: every slot is taken, or no stock qualified.</p> : <ul>{main.map(line)}</ul>}
+    {backups.length > 0 && <><p>If one opens outside its range, take the next of these:</p><ul>{backups.map(line)}</ul></>}
+    <p>If none opens in range, the money stays in cash. Press Update after {day(report.buy_date)} closes to see what was bought.</p>
+  </div>;
 }
 
 function Result({ report }) {
@@ -46,12 +50,16 @@ function Result({ report }) {
     ['Charges paid', money(s.charges)], ['Win rate', s.win_rate_pct == null ? '—' : `${s.win_rate_pct}% of ${s.sold}`],
     ['Biggest fall', `${s.max_drawdown_pct}%`], ['NIFTY 50 same days', report.nifty_return_pct == null ? '—' : `${report.nifty_return_pct}%`, tone(report.nifty_return_pct)]];
   return <>
-    <p className="note">{report.period_start ? <>{day(report.period_start)} to {day(report.period_end)} · </> : 'No session has finished yet · '}
-      {report.sessions_done} of {report.sessions_planned} trading days · split {report.weights.join(' : ')} · {report.published_days} day(s) used picks shown to you, {report.rebuilt_days} rebuilt from past prices.
-      {!report.complete && ' Not finished: press Start again with the same start date after a later market close to move it forward.'}</p>
+    <p className="note">
+      {report.mode === 'forward' ? <>Started for {day(report.request.start_date)} · </> : <>History replay, not orders you could place now · {day(report.period_start)} to {day(report.period_end)} · </>}
+      {report.sessions_done} of {report.sessions_planned} trading days · split {report.weights.join(' : ')}
+      {report.mode === 'replay' && <> · {report.published_days} day(s) used picks shown to you, {report.rebuilt_days} rebuilt from past prices</>}
+      {report.complete && ' · finished'}
+    </p>
+    {report.no_pick_days?.length > 0 && <p className="note">No picks were saved in time for {report.no_pick_days.map(day).join(', ')}, so nothing was bought then.</p>}
+    <Orders report={report} />
     <div className="backtest-grid sim-tiles">{tiles.map(([label, value, cls]) => <div key={label}><small>{label}</small><b className={cls || ''}>{value}</b></div>)}</div>
     <ValueChart curve={report.curve} invested={s.invested} />
-    <Orders report={report} />
     <h3>Still holding</h3>
     {report.holdings.length === 0 ? <p className="note">Nothing. All money is in cash.</p> : <div className="table-wrap"><table>
       <thead><tr><th>Symbol</th><th>Shares</th><th>Bought</th><th>Buy price</th><th>Last price</th><th>Target</th><th>Stop</th><th>If sold now</th></tr></thead>
@@ -71,12 +79,25 @@ function Result({ report }) {
 }
 
 export default function Simulation({ api }) {
-  const [form, setForm] = useState(saved), [report, setReport] = useState(null);
+  const [form, setForm] = useState(saved), [reports, setReports] = useState({}), [calendar, setCalendar] = useState(null);
+  const [mode, setMode] = useState('forward');
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [running, setRunning] = useState(false), [notice, setNotice] = useState('');
+  const report = reports[mode];
+  const keep = result => setReports(all => ({ ...all, [result.mode]: result }));
 
+  const loadCalendar = async () => {
+    const response = await fetch(`${api}/api/simulation/calendar`);
+    if (!response.ok) return;
+    const next = await response.json();
+    setCalendar(next);
+    // A day chosen earlier may have passed by now.
+    setForm(f => (!f.start_date || f.start_date < next.earliest ? { ...f, start_date: next.earliest } : f));
+  };
   const loadLatest = async () => {
-    const response = await fetch(`${api}/api/simulation/latest`);
-    if (response.ok) { const payload = await response.json(); if (payload.summary) setReport(payload); }
+    for (const kind of ['forward', 'replay']) {
+      const response = await fetch(`${api}/api/simulation/latest?mode=${kind}`);
+      if (response.ok) { const payload = await response.json(); if (payload.summary) keep(payload); }
+    }
   };
   const status = async () => (await fetch(`${api}/api/tasks/status`)).json();
 
@@ -89,7 +110,7 @@ export default function Simulation({ api }) {
         setBusy('');
         if (state.status === 'cancelled') { setNotice('Simulation cancelled. Nothing from that run was saved.'); await loadLatest(); }
         else if (state.status === 'failed') setError(state.error || 'The simulation failed');
-        else if (state.result) setReport(state.result);
+        else if (state.result) keep(state.result);
         return;
       }
       setBusy(state.message);
@@ -97,32 +118,32 @@ export default function Simulation({ api }) {
     }
   }
 
-  // Show the last saved result, and pick up a run that is still going after a tab switch.
+  // Show the saved results, and pick up a run that is still going after a tab switch.
   useEffect(() => {
     let stopped = false;
-    loadLatest().then(() => watch(() => stopped)).catch(e => setError(e.message));
+    loadCalendar().then(loadLatest).then(() => watch(() => stopped)).catch(e => setError(e.message));
     return () => { stopped = true; };
   }, []);
 
-  async function start(event) {
-    event.preventDefault();
-    setError(''); setNotice(''); setBusy('Starting');
-    try { localStorage.setItem('simulation', JSON.stringify(form)); } catch { /* not essential */ }
-    try {
-      const body = { ...form, amount: Number(form.amount), stocks: Number(form.stocks), days: Number(form.days),
-        brokerage: Number(form.brokerage), slippage_pct: Number(form.slippage_pct), start_date: form.start_date || null };
-      const response = await fetch(`${api}/api/simulation/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(Array.isArray(payload.detail) ? payload.detail.map(d => `${d.loc?.slice(1).join(' ')} ${d.msg.replace('Value error, ', '')}`.trim()).join('. ') : payload.detail || 'Could not start');
-      setReport(null);
-      await watch(() => false);
-    } catch (e) { setError(e.message); setBusy(''); }
+  async function post(path, body) {
+    const response = await fetch(`${api}${path}`, { method: 'POST', ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(Array.isArray(payload.detail) ? payload.detail.map(d => `${d.loc?.slice(1).join(' ')} ${d.msg.replace('Value error, ', '')}`.trim()).join('. ') : payload.detail || 'Request failed');
   }
 
-  async function post(path) {
-    const response = await fetch(`${api}${path}`, { method: 'POST' });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.detail || 'Request failed');
+  async function run(request) {
+    setError(''); setNotice(''); setBusy('Starting');
+    try { await request(); await watch(() => false); }
+    catch (e) { setError(e.message); setBusy(''); await loadCalendar().catch(() => {}); }
+  }
+
+  function start(event) {
+    event.preventDefault();
+    if (mode === 'forward' && report && !window.confirm('This replaces the running simulation shown below. Use Update to move it forward instead. Start a new one?')) return;
+    try { localStorage.setItem('simulation', JSON.stringify(form)); } catch { /* not essential */ }
+    const body = { ...form, amount: Number(form.amount), stocks: Number(form.stocks), days: Number(form.days),
+      brokerage: Number(form.brokerage), slippage_pct: Number(form.slippage_pct), start_date: mode === 'forward' ? form.start_date || null : null };
+    run(() => post('/api/simulation/run', body));
   }
 
   async function cancel() {
@@ -133,8 +154,9 @@ export default function Simulation({ api }) {
     if (!window.confirm('Delete this simulation result and reset the form?')) return;
     setError(''); setNotice('');
     try {
-      await post('/api/simulation/clear');
-      setReport(null); setForm(DEFAULTS);
+      await post(`/api/simulation/clear?mode=${mode}`);
+      setReports(all => ({ ...all, [mode]: undefined }));
+      setForm({ ...DEFAULTS, start_date: calendar?.earliest || '' });
       try { localStorage.removeItem('simulation'); } catch { /* not essential */ }
       setNotice('Simulation cleared.');
     } catch (e) { setError(e.message); }
@@ -145,22 +167,28 @@ export default function Simulation({ api }) {
 
   return <section className="backtest-result">
     <h2>Invest simulation</h2>
-    <p className="note">Paper money only. It buys the top picks, sells at target, stop or time limit, and puts the money into the next picks. Buying uses the picks from the previous trading day's close. To redo, change the numbers and press Start.</p>
+    <div className="tabs filter">{[['forward', 'Start from a date'], ['replay', 'Replay past days']].map(([key, text]) =>
+      <button type="button" key={key} className={mode === key ? 'tab active' : 'tab'} onClick={() => { setMode(key); setError(''); setNotice(''); }}>{text}</button>)}</div>
+    <p className="note">{mode === 'forward'
+      ? "Paper money only. Buys on your first buy day using the picks from the close before it, then sells and reinvests as new picks arrive."
+      : "Paper money only. Shows how the amount would have done over the latest trading days. This is history, not something you can buy now."}</p>
     <form className="sim-form" onSubmit={start}>
       {field('amount', 'Amount to invest', { type: 'number', min: 5000, max: 10000000, required: true })}
       {field('stocks', 'Stocks at a time', { type: 'number', min: 1, max: 10, required: true })}
       {field('split', 'Split (blank = equal)', { placeholder: '60:40' })}
       {field('days', 'Trading days', { type: 'number', min: 1, max: 60, required: true })}
-      {field('start_date', 'First buy day (blank = past days)', { type: 'date' })}
+      {mode === 'forward' && <div className="sim-field"><span>First buy day</span>
+        <DatePicker value={form.start_date} calendar={calendar} onChange={start_date => setForm(f => ({ ...f, start_date }))} /></div>}
       {field('brokerage', 'Brokerage per order', { type: 'number', min: 0, max: 500, step: 'any', required: true })}
       {field('slippage_pct', 'Slippage %', { type: 'number', min: 0, max: 1, step: 'any', required: true })}
-      <button className="secondary-btn" disabled={Boolean(busy)}>{busy ? 'Working…' : 'Start'}</button>
+      <button className="secondary-btn" disabled={Boolean(busy) || (mode === 'forward' && !calendar)}>{busy ? 'Working…' : mode === 'forward' ? 'Start new' : 'Replay'}</button>
+      {mode === 'forward' && report && !report.complete && !busy && <button type="button" className="plain-btn" onClick={() => run(() => post('/api/simulation/update'))}>Update</button>}
       {running && <button type="button" className="plain-btn" onClick={cancel}>Cancel</button>}
       {!busy && <button type="button" className="plain-btn" onClick={clear}>Clear</button>}
     </form>
     {busy && <div className="task-status"><b>Simulation:</b> {busy}</div>}
     {error && <div className="error">{error}</div>}
     {notice && <div className="task-status" role="status">{notice}{report && ' The result below is from an earlier run.'}</div>}
-    {report ? <Result report={report} /> : !busy && <p className="note">Set your numbers and press Start. The first run can take a few minutes.</p>}
+    {report ? <Result report={report} /> : !busy && <p className="note">Set your numbers and press {mode === 'forward' ? 'Start new' : 'Replay'}.{mode === 'replay' && ' It can take a few minutes.'}</p>}
   </section>;
 }
