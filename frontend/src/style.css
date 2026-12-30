@@ -58,6 +58,63 @@ table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-tra
 .date-picker{position:relative}
 .date-button{width:100%;text-align:left;padding:10px;border:1px solid #e3ddd7;border-radius:9px;background:#fff;font-family:inherit;font-size:15px;cursor:pointer;color:#191919}
 .date-pop{position:absolute;z-index:20;top:calc(100% + 4px);left:0;width:266px;background:#fff;border:1px solid #ddd5cd;border-radius:10px;padding:10px;box-shadow:0 10px 28px rgba(0,0,0,.14)}
+
+/* Global market cues card */
+.global-cues-card{background:#fff;border:1px solid #e8e9ed;border-radius:16px;padding:22px 24px;margin-top:18px;box-shadow:0 3px 14px rgba(15,23,42,.035)}
+.global-cues-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
+.global-cues-heading{display:flex;align-items:center;gap:12px}
+.global-cues-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#eef3ff;color:#3159a8;font-size:27px}
+.global-cues-heading h3{margin:0;font-size:13px;font-weight:800;letter-spacing:1.1px;color:#202938}
+.global-cues-heading p{margin:5px 0 0;color:#89909d;font-size:12px}
+.global-mood-badge{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:30px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.status-dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.global-mood-badge.supportive{color:#16834b;background:#eaf7ef}
+.global-mood-badge.mixed{color:#a66b12;background:#fff5df}
+.global-mood-badge.weak{color:#c33c3c;background:#fff0ef}
+.global-mood-badge.unavailable{color:#727987;background:#f0f1f3}
+.global-cues-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+.cue-panel{border:1px solid #e9edf1;border-radius:12px;padding:18px;min-width:0;background:#fafbfd}
+.cue-panel-label{display:flex;align-items:center;gap:8px;color:#7b8492;font-size:10px;font-weight:800;letter-spacing:1px}
+.cue-panel-label span{font-size:16px}
+.cue-panel h2{margin:13px 0 8px;font-size:22px;font-weight:800;text-transform:capitalize}
+.cue-panel p{margin:0;font-size:12px;line-height:1.65;color:#737d8b}
+.market-mood.supportive h2,.news-sentiment.positive h2{color:#16834b}
+.market-mood.mixed h2,.news-sentiment.neutral h2{color:#a66b12}
+.market-mood.weak h2,.news-sentiment.negative h2{color:#c33c3c}
+.market-mood.unavailable h2,.news-sentiment.unavailable h2{color:#727987}
+.global-headlines{border-top:1px solid #edf0f3}
+.global-headlines-toggle{width:100%;border:0;background:transparent;padding:17px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;text-align:left;color:inherit}
+.headlines-heading{display:flex;align-items:center;gap:12px}
+.headlines-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:#f0f3f8;color:#51647f;font-size:19px}
+.headlines-heading strong{display:block;font-size:11px;letter-spacing:.7px;color:#303a49}
+.headlines-heading small{display:block;margin-top:5px;color:#9299a5;font-size:11px}
+.headlines-action{display:flex;align-items:center;gap:12px}
+.headline-count{background:#f0f3f8;color:#59677a;border-radius:20px;padding:6px 10px;font-size:10px;font-weight:700;white-space:nowrap}
+.headline-chevron{color:#778294;font-size:18px;transition:transform .2s ease}
+.headline-chevron.open{transform:rotate(180deg)}
+.global-headlines-list{border-top:1px solid #edf0f3}
+.global-headline-item{display:flex;gap:14px;padding:15px 10px;border-bottom:1px solid #f0f1f4;transition:background .2s ease}
+.global-headline-item:hover{background:#f8fafc}
+.headline-number{font-size:13px;font-weight:700;color:#b0b8c4;padding-top:2px}
+.headline-content{display:flex;flex-direction:column;gap:6px;min-width:0}
+.headline-category{font-size:9px;font-weight:800;letter-spacing:.8px;color:#71809a}
+.headline-content a{color:#273446;text-decoration:none;font-size:13px;font-weight:600;line-height:1.55}
+.headline-content a:hover{color:#315db5}
+.external-icon{color:#7185aa}
+.headline-content small{color:#9299a5;font-size:10px}
+.headlines-empty{padding:15px;color:#818b99;font-size:12px}
+.global-cues-note{border-top:1px solid #edf0f3;padding-top:14px;margin-top:10px;color:#7c8491;font-size:11px;line-height:1.6}
+@media(max-width:640px){
+  .global-cues-card{padding:16px;border-radius:13px}
+  .global-cues-header{align-items:flex-start}
+  .global-cues-grid{grid-template-columns:1fr;gap:10px}
+  .cue-panel{padding:15px}
+  .cue-panel h2{font-size:19px}
+  .global-cues-heading p{font-size:10px}
+  .headlines-heading small{display:none}
+  .headlines-action{gap:7px}
+  .headline-count{padding:5px 7px}
+}
 .date-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:#191919}
 .date-head button,.date-grid button{border:0;background:none;border-radius:7px;cursor:pointer;font-family:inherit;color:#191919;height:32px}
 .date-head button{width:32px;font-size:20px}

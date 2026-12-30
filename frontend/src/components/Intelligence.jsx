@@ -81,14 +81,85 @@ export function DailyBriefing({ api }) {
 }
 
 export default function Intelligence({ data, leftOut }) {
+  const [expanded, setExpanded] = useState(false);
   if (!data && !leftOut?.length) return null;
-  return <section className="intel">
-    {data && <>
-      <div className="intel-head"><small>GLOBAL CUES</small><span className={`badge mood-${data.global.mood}`}>{data.global.mood}</span>
-        <small>News mood: {data.news.label}{data.news.reason && ` · ${data.news.reason}`}</small></div>
-      {data.headlines.length > 0 && <details><summary>Market headlines ({data.headlines.length})</summary>
-        <ul>{data.headlines.map(h => <li key={h.link}><a href={h.link} target="_blank" rel="noreferrer">{h.title}</a> <small>{day(h.published)}</small></li>)}</ul></details>}
-    </>}
-    {leftOut?.length > 0 && <p className="note">Left out of today's picks: {leftOut.map(x => `${x.symbol} (${x.reason})`).join(' · ')}</p>}
+  const mood = data?.global?.mood || 'unavailable';
+  const newsLabel = data?.news?.label || 'Unavailable';
+  const moodDescriptions = {
+    supportive: 'Global market conditions are broadly favourable for Indian equities.',
+    mixed: 'Global market signals are showing mixed trends.',
+    weak: 'Global market conditions indicate potential pressure on Indian equities.',
+    unavailable: 'Global market information is currently unavailable.',
+  };
+  const newsTone = (() => {
+    const value = newsLabel.toLowerCase();
+    if (value.includes('positive') || value.includes('bullish')) return 'positive';
+    if (value.includes('negative') || value.includes('bearish')) return 'negative';
+    if (value.includes('neutral') || value.includes('mixed')) return 'neutral';
+    return 'unavailable';
+  })();
+  const headlines = data?.headlines || [];
+
+  return <section className="global-cues-card">
+    <div className="global-cues-header">
+      <div className="global-cues-heading">
+        <div className="global-cues-icon" aria-hidden="true">◎</div>
+        <div>
+          <h3>GLOBAL MARKET CUES</h3>
+          <p>Global signals influencing Indian equities</p>
+        </div>
+      </div>
+      <span className={`global-mood-badge ${mood}`}>
+        <span className="status-dot" />
+        {mood}
+      </span>
+    </div>
+
+    {data && <div className="global-cues-grid">
+      <div className={`cue-panel market-mood ${mood}`}>
+        <div className="cue-panel-label"><span>◈</span> MARKET MOOD</div>
+        <h2>{mood}</h2>
+        <p>{moodDescriptions[mood] || 'Global market conditions are being assessed.'}</p>
+      </div>
+      <div className={`cue-panel news-sentiment ${newsTone}`}>
+        <div className="cue-panel-label"><span>◉</span> NEWS SENTIMENT</div>
+        <h2>{newsLabel}</h2>
+        <p>{data.news?.reason || 'Based on the latest available market headlines.'}</p>
+      </div>
+    </div>}
+
+    {data && <div className="global-headlines">
+      <button className="global-headlines-toggle" type="button" onClick={() => setExpanded(value => !value)}
+        aria-expanded={expanded}>
+        <div className="headlines-heading">
+          <span className="headlines-icon" aria-hidden="true">▤</span>
+          <div>
+            <strong>LATEST MARKET HEADLINES</strong>
+            <small>Recent developments impacting global markets</small>
+          </div>
+        </div>
+        <div className="headlines-action">
+          <span className="headline-count">{headlines.length} Articles</span>
+          <span className={`headline-chevron ${expanded ? 'open' : ''}`} aria-hidden="true">↓</span>
+        </div>
+      </button>
+      {expanded && <div className="global-headlines-list">
+        {headlines.length > 0 ? headlines.map((item, index) => <article className="global-headline-item" key={item.link || index}>
+          <div className="headline-number">{String(index + 1).padStart(2, '0')}</div>
+          <div className="headline-content">
+            <span className="headline-category">{item.category || 'MARKET NEWS'}</span>
+            <a href={item.link} target="_blank" rel="noopener noreferrer">
+              {item.title}<span className="external-icon" aria-hidden="true"> ↗</span>
+            </a>
+            <small>{item.published ? day(item.published) : ''}</small>
+          </div>
+        </article>) : <p className="headlines-empty">No market headlines available currently.</p>}
+      </div>}
+    </div>}
+
+    {leftOut?.length > 0 && <div className="global-cues-note">
+      <strong>Left out of today's picks:</strong>{' '}
+      {leftOut.map(x => `${x.symbol} (${x.reason})`).join(' · ')}
+    </div>}
   </section>;
 }

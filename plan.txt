@@ -1,0 +1,588 @@
+## 1. Replace `export default function Intelligence` in `frontend/src/components/Intelligence.jsx`
+
+Keep the existing imports, helper functions and `DailyBriefing` component unchanged. Replace only the existing default `Intelligence` component with:
+
+```jsx
+export default function Intelligence({ api, leftOut }) {
+  const [data, setData] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    let timer;
+    let stopped = false;
+
+    async function refresh() {
+      try {
+        const response = await apiFetch(`${api}/api/intelligence`);
+
+        if (response.ok) {
+          const payload = await response.json();
+          if (!stopped) setData(payload);
+        }
+      } catch {
+        // Keep previous data.
+      }
+
+      if (!stopped) {
+        timer = setTimeout(
+          refresh,
+          inRefreshWindow() ? 900000 : 1800000
+        );
+      }
+    }
+
+    refresh();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [api]);
+
+  if (!data && !leftOut?.length) return null;
+
+  const mood = data?.global?.mood || "unavailable";
+  const newsLabel = data?.news?.label || "Unavailable";
+
+  const moodDescriptions = {
+    supportive:
+      "Global market conditions are broadly favourable for Indian equities.",
+    mixed:
+      "Global market signals are showing mixed trends.",
+    weak:
+      "Global market conditions indicate potential pressure on Indian equities.",
+    unavailable:
+      "Global market information is currently unavailable.",
+  };
+
+  const newsTone = (() => {
+    const value = newsLabel.toLowerCase();
+
+    if (value.includes("positive") || value.includes("bullish")) {
+      return "positive";
+    }
+    if (value.includes("negative") || value.includes("bearish")) {
+      return "negative";
+    }
+    if (value.includes("neutral") || value.includes("mixed")) {
+      return "neutral";
+    }
+    return "unavailable";
+  })();
+
+  const headlines = data?.headlines || [];
+
+  return (
+    <section className="global-cues-card">
+
+      {/* Header */}
+      <div className="global-cues-header">
+        <div className="global-cues-heading">
+          <div className="global-cues-icon">◎</div>
+
+          <div>
+            <h3>GLOBAL MARKET CUES</h3>
+            <p>Global signals influencing Indian equities</p>
+          </div>
+        </div>
+
+        <span className={`global-mood-badge ${mood}`}>
+          <span className="status-dot" />
+          {mood}
+        </span>
+      </div>
+
+      {/* Market and News Sentiment */}
+      {data && (
+        <div className="global-cues-grid">
+
+          <div className={`cue-panel market-mood ${mood}`}>
+            <div className="cue-panel-label">
+              <span>◈</span>
+              MARKET MOOD
+            </div>
+
+            <h2>{mood}</h2>
+
+            <p>
+              {moodDescriptions[mood] ||
+                "Global market conditions are being assessed."}
+            </p>
+          </div>
+
+          <div className={`cue-panel news-sentiment ${newsTone}`}>
+            <div className="cue-panel-label">
+              <span>◉</span>
+              NEWS SENTIMENT
+            </div>
+
+            <h2>{newsLabel}</h2>
+
+            <p>
+              {data.news?.reason ||
+                "Based on the latest available market headlines."}
+            </p>
+          </div>
+
+        </div>
+      )}
+
+      {/* Market Headlines */}
+      {data && (
+        <div className="global-headlines">
+
+          <button
+            className="global-headlines-toggle"
+            type="button"
+            onClick={() => setExpanded(value => !value)}
+            aria-expanded={expanded}
+          >
+            <div className="headlines-heading">
+              <span className="headlines-icon">▤</span>
+
+              <div>
+                <strong>LATEST MARKET HEADLINES</strong>
+                <small>Recent developments impacting global markets</small>
+              </div>
+            </div>
+
+            <div className="headlines-action">
+              <span className="headline-count">
+                {headlines.length} Articles
+              </span>
+
+              <span className={`headline-chevron ${expanded ? "open" : ""}`}>
+                ↓
+              </span>
+            </div>
+          </button>
+
+          {expanded && (
+            <div className="global-headlines-list">
+
+              {headlines.length > 0 ? (
+                headlines.map((item, index) => (
+                  <article
+                    className="global-headline-item"
+                    key={item.link || index}
+                  >
+                    <div className="headline-number">
+                      {String(index + 1).padStart(2, "0")}
+                    </div>
+
+                    <div className="headline-content">
+                      <span className="headline-category">
+                        {item.category || "MARKET NEWS"}
+                      </span>
+
+                      <a
+                        href={item.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {item.title}
+                        <span className="external-icon"> ↗</span>
+                      </a>
+
+                      <small>
+                        {item.published ? day(item.published) : ""}
+                      </small>
+                    </div>
+                  </article>
+                ))
+              ) : (
+                <p className="headlines-empty">
+                  No market headlines available currently.
+                </p>
+              )}
+
+            </div>
+          )}
+
+        </div>
+      )}
+
+      {/* Left out information */}
+      {leftOut?.length > 0 && (
+        <div className="global-cues-note">
+          <strong>Left out of today's picks:</strong>{" "}
+          {leftOut.map(x => `${x.symbol} (${x.reason})`).join(" · ")}
+        </div>
+      )}
+
+    </section>
+  );
+}
+```
+
+## 2. Add the following CSS to `frontend/src/style.css`
+
+```css
+/* =========================================
+   GLOBAL MARKET CUES CARD
+========================================= */
+
+.global-cues-card {
+  background: #ffffff;
+  border: 1px solid #e8e9ed;
+  border-radius: 16px;
+  padding: 22px 24px;
+  margin-top: 18px;
+  box-shadow: 0 3px 14px rgba(15, 23, 42, 0.035);
+}
+
+/* Header */
+
+.global-cues-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.global-cues-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.global-cues-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #eef3ff;
+  color: #3159a8;
+  font-size: 27px;
+}
+
+.global-cues-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  color: #202938;
+}
+
+.global-cues-heading p {
+  margin: 5px 0 0;
+  color: #89909d;
+  font-size: 12px;
+}
+
+/* Mood badge */
+
+.global-mood-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 30px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.global-mood-badge.supportive {
+  color: #16834b;
+  background: #eaf7ef;
+}
+
+.global-mood-badge.mixed {
+  color: #a66b12;
+  background: #fff5df;
+}
+
+.global-mood-badge.weak {
+  color: #c33c3c;
+  background: #fff0ef;
+}
+
+.global-mood-badge.unavailable {
+  color: #727987;
+  background: #f0f1f3;
+}
+
+/* Sentiment panels */
+
+.global-cues-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.cue-panel {
+  border: 1px solid #e9edf1;
+  border-radius: 12px;
+  padding: 18px;
+  min-width: 0;
+  background: #fafbfd;
+}
+
+.cue-panel-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #7b8492;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.cue-panel-label span {
+  font-size: 16px;
+}
+
+.cue-panel h2 {
+  margin: 13px 0 8px;
+  font-size: 22px;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.cue-panel p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #737d8b;
+}
+
+.market-mood.supportive h2,
+.news-sentiment.positive h2 {
+  color: #16834b;
+}
+
+.market-mood.mixed h2,
+.news-sentiment.neutral h2 {
+  color: #a66b12;
+}
+
+.market-mood.weak h2,
+.news-sentiment.negative h2 {
+  color: #c33c3c;
+}
+
+.market-mood.unavailable h2,
+.news-sentiment.unavailable h2 {
+  color: #727987;
+}
+
+/* Headlines */
+
+.global-headlines {
+  border-top: 1px solid #edf0f3;
+}
+
+.global-headlines-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 17px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+
+.headlines-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.headlines-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #f0f3f8;
+  color: #51647f;
+  font-size: 19px;
+}
+
+.headlines-heading strong {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.7px;
+  color: #303a49;
+}
+
+.headlines-heading small {
+  display: block;
+  margin-top: 5px;
+  color: #9299a5;
+  font-size: 11px;
+}
+
+.headlines-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.headline-count {
+  background: #f0f3f8;
+  color: #59677a;
+  border-radius: 20px;
+  padding: 6px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.headline-chevron {
+  color: #778294;
+  font-size: 18px;
+  transition: transform 0.2s ease;
+}
+
+.headline-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Individual headline */
+
+.global-headlines-list {
+  border-top: 1px solid #edf0f3;
+}
+
+.global-headline-item {
+  display: flex;
+  gap: 14px;
+  padding: 15px 10px;
+  border-bottom: 1px solid #f0f1f4;
+  transition: background 0.2s ease;
+}
+
+.global-headline-item:hover {
+  background: #f8fafc;
+}
+
+.headline-number {
+  font-size: 13px;
+  font-weight: 700;
+  color: #b0b8c4;
+  padding-top: 2px;
+}
+
+.headline-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.headline-category {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #71809a;
+}
+
+.headline-content a {
+  color: #273446;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.headline-content a:hover {
+  color: #315db5;
+}
+
+.external-icon {
+  color: #7185aa;
+}
+
+.headline-content small {
+  color: #9299a5;
+  font-size: 10px;
+}
+
+.headlines-empty {
+  padding: 15px;
+  color: #818b99;
+  font-size: 12px;
+}
+
+/* Left out information */
+
+.global-cues-note {
+  border-top: 1px solid #edf0f3;
+  padding-top: 14px;
+  margin-top: 10px;
+  color: #7c8491;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Responsive */
+
+@media (max-width: 640px) {
+  .global-cues-card {
+    padding: 16px;
+    border-radius: 13px;
+  }
+
+  .global-cues-header {
+    align-items: flex-start;
+  }
+
+  .global-cues-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .cue-panel {
+    padding: 15px;
+  }
+
+  .cue-panel h2 {
+    font-size: 19px;
+  }
+
+  .global-cues-heading p {
+    font-size: 10px;
+  }
+
+  .headlines-heading small {
+    display: none;
+  }
+
+  .headlines-action {
+    gap: 7px;
+  }
+
+  .headline-count {
+    padding: 5px 7px;
+  }
+}
+```
+
+## 3. Expected UI
+
+- Premium white card with subtle border and shadow.
+- Global market mood displayed as a coloured status badge.
+- Two separate sentiment panels for Market Mood and News Sentiment.
+- Expandable latest market headlines with article count.
+- Smooth hover effects and responsive mobile layout.
+
+Preserve all existing API integrations and business logic. Do not change the market calculations or headline data source.
+
+Run the frontend production build and verify the redesigned card on desktop and mobile.
