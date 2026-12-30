@@ -150,4 +150,7 @@ stocks, split, trading days and (optionally) a start date.
 - With no start date it replays the latest sessions. With a start date it runs from there; while the period
   is unfinished, press **Start** again after a market close to move it forward.
 
+**Cancel** stops a running simulation and **Clear** deletes the saved result. The picks used to buy on a day come
+from the previous trading day's close. A pick that opens outside its range is skipped, not carried over.
+
 Days with a published set use exactly those picks. Other days are rebuilt from past prices.

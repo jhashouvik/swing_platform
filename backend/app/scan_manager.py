@@ -1,8 +1,35 @@
 """Single-flight background task manager for scans and backtests."""
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from datetime import datetime, timezone
 
 _lock = Lock()
+_cancel = Event()
+
+
+class Cancelled(Exception):
+    pass
+
+
+def request_cancel(task_name):
+    """Ask a running task to stop at its next checkpoint."""
+    with _lock:
+        if not (_state["running"] and _state["task"] == task_name):
+            return False
+        _cancel.set()
+        _state["message"] = "Cancelling"
+        return True
+
+
+def forget_result(task_name):
+    """Drop a finished task's result, so a cleared result does not come back."""
+    with _lock:
+        if _state["task"] == task_name and not _state["running"]:
+            _state["result"] = None
+
+
+def check_cancel():
+    if _cancel.is_set():
+        raise Cancelled()
 _state = {
     "running": False, "task": None, "status": "idle", "progress": 0,
     "total": 0, "message": "Ready", "started_at": None, "finished_at": None,
@@ -32,6 +59,10 @@ def _run(task_name, fn):
             _state.update(status="completed", progress=_state["total"] or 1,
                           message="Completed", result=result, error=None,
                           finished_at=datetime.now(timezone.utc).isoformat())
+    except Cancelled:
+        with _lock:
+            _state.update(status="cancelled", message="Cancelled", error=None,
+                          finished_at=datetime.now(timezone.utc).isoformat())
     except Exception as exc:
         with _lock:
             _state.update(status="failed", message="Task failed", error=str(exc),
@@ -45,6 +76,7 @@ def start_task(task_name, fn):
     with _lock:
         if _state["running"]:
             return {"accepted": False, **dict(_state)}
+        _cancel.clear()
         _state.update(
             running=True, task=task_name, status="running", progress=0, total=0,
             message="Starting " + task_name, started_at=datetime.now(timezone.utc).isoformat(),

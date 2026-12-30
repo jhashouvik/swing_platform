@@ -2,7 +2,8 @@ import unittest
 
 import pandas as pd
 
-from app.simulation import SimulationRequest, order_charges, shares_for, simulate
+from app import scan_manager
+from app.simulation import SimulationRequest, _next_orders, order_charges, shares_for, simulate
 
 DAYS = ["2026-01-01", "2026-01-02", "2026-01-05", "2026-01-06", "2026-01-07"]
 
@@ -70,6 +71,13 @@ class SimulationTests(unittest.TestCase):
         report = simulate(request(stocks=1, days=1), DAYS, picks, data, start_index=1)
         self.assertEqual(report["events"][0]["action"], "skip")
         self.assertEqual(report["summary"]["final_value"], 50000)
+
+    def test_orders_beyond_the_free_slots_are_backups(self):
+        orders = _next_orders([pick("A"), pick("B"), pick("C")], [{"symbol": "A"}], stocks=2)
+        self.assertEqual([(o["symbol"], o["backup"]) for o in orders], [("B", False), ("C", True)])
+
+    def test_cancel_only_affects_the_running_task_of_that_name(self):
+        self.assertFalse(scan_manager.request_cancel("simulation"))
 
 
 if __name__ == "__main__":

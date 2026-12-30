@@ -52,3 +52,5 @@ table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-tra
 .sim-chart line.base{stroke:#b3a89e;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
 .badge.time_exit,.badge.signal_exit{background:#f1efec;color:#555}
 .sim-tiles b{text-transform:none}
+.plain-btn{background:#fff;border:1px solid #d9d2cb;border-radius:10px;padding:12px 18px;font:700 14px inherit;font-family:inherit;color:#333;cursor:pointer}
+.sim-form button{height:44px;padding-top:0;padding-bottom:0;align-items:center}

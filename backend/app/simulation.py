@@ -20,6 +20,7 @@ from .backtest import _exit_levels, _market_context, _resolve_day
 from .config import settings
 from .market.intraday import IntradayResolver
 from .market.provider import YahooEodProvider, completed_bars
+from .scan_manager import check_cancel
 from .strategy.engine import score_indicated_row
 from .tracker import signal_cutoff
 
@@ -230,6 +231,7 @@ def _rebuilt_picks(days, market, benchmark, bank, vix, limit):
     indexed, uptrend, returns, sentiment = _market_context(market, benchmark, bank, vix)
     picks = {}
     for day in days:
+        check_cancel()
         date = pd.Timestamp(day)
         found = []
         for symbol, frame in indexed.items():
@@ -248,6 +250,16 @@ def _rebuilt_picks(days, market, benchmark, bank, vix, limit):
             "hold_days": c.get("max_holding_days") or settings.holding_days, "source": "simulated",
         } for c in found[:limit]]
     return picks
+
+
+def _next_orders(picks, holdings, stocks):
+    """What to try at the next open. Picks beyond the free slots are backups, in rank order."""
+    owned = {h["symbol"] for h in holdings}
+    free = stocks - len(holdings)
+    if free <= 0:
+        return []
+    return [{**{k: p.get(k) for k in ("symbol", "entry_low", "entry_high")}, "backup": i >= free}
+            for i, p in enumerate(p for p in picks if p["symbol"] not in owned)]
 
 
 def _by_day(frame):
@@ -283,7 +295,12 @@ def run_simulation(request, progress_callback):
         universe = [r["symbol"].strip().upper() for r in csv.DictReader(handle) if r.get("symbol")]
     wanted = universe if missing else sorted({p["symbol"] for d in signal_days for p in published[d]})
     progress(1, 3, f"Downloading daily prices for {len(wanted)} stocks")
-    market = {s: completed_bars(f) for s, f in fetch(wanted).items()} if wanted else {}
+    market = {}
+    for offset in range(0, len(wanted), 50):  # in batches, so Cancel takes effect quickly
+        check_cancel()
+        market.update({s: completed_bars(f) for s, f in fetch(wanted[offset:offset + 50]).items()})
+        progress(1, 3, f"Downloading daily prices: {min(offset + 50, len(wanted))} of {len(wanted)} stocks")
+    check_cancel()
     if missing and len(market) < 400:
         raise RuntimeError(f"Historical data coverage too low: {len(market)}/{len(universe)} symbols.")
 
@@ -303,6 +320,7 @@ def run_simulation(request, progress_callback):
                 usable.append(pick)
             picks[day] = usable
 
+    check_cancel()
     report = simulate(request, sessions, picks, bars, start, IntradayResolver(auto_adjust=False))
     window = sessions[start:start + request.days]
     nifty = None
@@ -316,12 +334,11 @@ def run_simulation(request, progress_callback):
         period_start=window[0] if window else None, period_end=window[-1] if window else None,
         data_as_of=sessions[-1], complete=complete, nifty_return_pct=nifty,
         published_days=sum(d in published for d in signal_days), rebuilt_days=len(missing),
-        next_orders=[] if complete else [
-            {k: p.get(k) for k in ("symbol", "entry_low", "entry_high")}
-            for p in picks.get(sessions[-1], published.get(sessions[-1], []))
-            if p["symbol"] not in {h["symbol"] for h in report["holdings"]}
-        ][:request.stocks - len(report["holdings"])],
+        orders_from=None if complete else sessions[-1],
+        next_orders=[] if complete else _next_orders(
+            picks.get(sessions[-1], published.get(sessions[-1], [])), report["holdings"], request.stocks),
     )
+    check_cancel()
     try:
         save_simulation(report)
     except Exception as exc:

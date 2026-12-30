@@ -3,13 +3,13 @@ import json
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from .db import latest_recommendations, latest_simulation
+from .db import latest_recommendations, latest_simulation, clear_simulations
 from .daily_job import run_scan
 from .backtest import run_backtest
 from .market.indices import index_quotes
 from .intelligence.live import market_intelligence
 from .tracker import build_tracker, signal_cutoff, use_published_picks
-from .scan_manager import start_task, get_state
+from .scan_manager import start_task, get_state, request_cancel, forget_result
 from .simulation import SimulationRequest, run_simulation
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0")
@@ -82,3 +82,17 @@ def simulate_now(request: SimulationRequest):
     state = start_task("simulation", lambda progress_callback: run_simulation(request, progress_callback))
     if not state["accepted"]: raise HTTPException(status_code=409, detail="A scan, backtest or simulation is already running.")
     return state
+
+
+@app.post("/api/simulation/cancel")
+def cancel_simulation():
+    return {"cancelled": request_cancel("simulation")}
+
+
+@app.post("/api/simulation/clear")
+def clear_simulation():
+    if get_state()["running"] and get_state()["task"] == "simulation":
+        raise HTTPException(status_code=409, detail="Cancel the running simulation first.")
+    clear_simulations()
+    forget_result("simulation")
+    return {"cleared": True}

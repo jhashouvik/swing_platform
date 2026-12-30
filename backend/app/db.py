@@ -81,6 +81,10 @@ def latest_simulation():
     return _db["simulations"].find_one({}, {"_id": 0}, sort=[("created_at", DESCENDING)])
 
 
+def clear_simulations():
+    _db["simulations"].delete_many({})
+
+
 def latest_recommendations():
     doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)])
     if not doc: return None
