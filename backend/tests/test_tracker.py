@@ -25,6 +25,11 @@ class TrackerTests(unittest.TestCase):
     def test_waits_until_the_next_session(self):
         self.assertEqual(self.run_pick()["status"], "waiting")
 
+    def test_missing_latest_candle_shows_the_signal_close(self):
+        older = bars(("2027-01-01", 420, 424, 418, 421))
+        result = evaluate_pick(PICK, "2027-01-04", older, EVENING)
+        self.assertEqual((result["status"], result["last_price"], result["price_date"]), ("waiting", 433, "2027-01-04"))
+
     def test_target_and_stop(self):
         self.assertEqual(self.run_pick(("2027-01-05", 433, 450, 431, 448))["status"], "target")
         self.assertEqual(self.run_pick(("2027-01-05", 433, 450, 426, 448))["status"], "stop_loss")

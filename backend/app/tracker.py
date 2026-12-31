@@ -52,6 +52,9 @@ def evaluate_pick(pick, signal_date, bars, now, default_hold=4, intraday=None):
     sma_5 = bars["close"].rolling(5).mean()
     days = bars["date"].dt.strftime("%Y-%m-%d")
     result.update(last_price=round(float(bars["close"].iloc[-1]), 2), price_date=days.iloc[-1])
+    # Yahoo sometimes lacks the newest daily candle. Never show a price older than the one the pick was made from.
+    if days.iloc[-1] < signal_date and pick.get("close"):
+        result.update(last_price=pick["close"], price_date=signal_date)
 
     # A split or bonus restates history, so the published levels no longer apply.
     at_signal = bars.loc[days <= signal_date, "close"]
