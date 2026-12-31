@@ -11,6 +11,7 @@ MARKET_OPEN = time(9, 15)
 MARKET_CLOSE = time(15, 30)
 REFRESH_WINDOWS = ((time(9, 0), time(9, 30)), (time(15, 15), time(15, 45)))
 TRACKER_HOURS = (time(9, 0), time(15, 45))  # 15 minutes either side of the session
+NEWS_HOURS = (time(8, 0), time(16, 0))  # global cues and market headlines
 DATA_SETTLED = time(16, 0)   # today's daily bar is used from here
 CALENDAR_END = date(2027, 12, 31)
 MAX_DAYS_AHEAD = 60
@@ -86,11 +87,18 @@ def is_market_refresh_window(now=None):
 
 def is_tracker_hours(now=None):
     """The tracker follows open trades all through the session, unlike the other live panels."""
-    now = now or datetime.now(IST)
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=IST)
-    local = now.astimezone(IST)
-    return is_trading_day(local.date()) and TRACKER_HOURS[0] <= local.time() <= TRACKER_HOURS[1]
+    return _within(TRACKER_HOURS, now or datetime.now(IST))
+
+
+def is_news_hours(now=None):
+    return _within(NEWS_HOURS, now or datetime.now(IST))
+
+
+def _within(hours, now):
+    local = now.replace(tzinfo=IST) if now.tzinfo is None else now.astimezone(IST)
+    # Whole minutes: a job started at the closing minute runs a moment after it and must still count.
+    minute = local.time().replace(second=0, microsecond=0)
+    return is_trading_day(local.date()) and hours[0] <= minute <= hours[1]
 
 
 def next_market_refresh_interval_ms(now=None):

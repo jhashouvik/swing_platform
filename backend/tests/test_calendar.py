@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime
 
-from app.market.calendar import IST, buy_day_range, check_buy_day, previous_trading_day, is_market_refresh_window, is_tracker_hours
+from app.market.calendar import IST, buy_day_range, check_buy_day, previous_trading_day, is_market_refresh_window, is_tracker_hours, is_news_hours
 from app.simulation import SimulationRequest, _published_picks, _waiting_report
 
 WED_EVENING = datetime(2026, 12, 30, 16, 30, tzinfo=IST)
@@ -36,6 +36,11 @@ class CalendarTests(unittest.TestCase):
         for hour, minute, expected in ((8, 59, False), (9, 0, True), (11, 30, True), (15, 45, True), (15, 46, False)):
             self.assertEqual(is_tracker_hours(datetime(2026, 12, 31, hour, minute, tzinfo=IST)), expected)
         self.assertFalse(is_tracker_hours(datetime(2027, 1, 2, 11, 0, tzinfo=IST)))
+
+    def test_closing_minute_counts_and_news_runs_8_to_4(self):
+        self.assertTrue(is_tracker_hours(datetime(2026, 12, 31, 15, 45, 2, tzinfo=IST)))
+        for hour, minute, expected in ((7, 59, False), (8, 0, True), (16, 0, True), (16, 1, False)):
+            self.assertEqual(is_news_hours(datetime(2026, 12, 31, hour, minute, 1, tzinfo=IST)), expected)
 
     def test_today_is_allowed_only_before_the_open(self):
         self.assertEqual(buy_day_range(datetime(2026, 12, 30, 8, 30, tzinfo=IST))[0], date(2026, 12, 30))

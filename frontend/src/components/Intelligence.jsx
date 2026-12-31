@@ -115,7 +115,7 @@ export default function Intelligence({ data, leftOut }) {
           <span className="headlines-icon" aria-hidden="true">▤</span>
           <div>
             <strong>LATEST MARKET HEADLINES</strong>
-            <small>Recent developments impacting global markets</small>
+            <small>Recent developments impacting global markets{data.updated_at ? ` · updated ${timestamp(data.updated_at)}` : ''}</small>
           </div>
         </div>
         <div className="headlines-action">

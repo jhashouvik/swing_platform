@@ -114,7 +114,7 @@ A daily candle does not show which was reached first. For the last 59 days the b
 
 ## Automatic refresh and stored data
 
-With Docker running, the worker records data every 15 minutes from 09:00 to 15:45 IST on trading days and runs the daily scan at 16:15. During market hours an open tracker refreshes about every minute and global cues every hour; index values refresh from 09:00–09:30 and 15:15–15:45 only.
+With Docker running, the worker records data every 15 minutes from 09:00 to 15:45 IST on trading days and runs the daily scan at 16:15. An open tracker refreshes about every minute during market hours, and global cues and headlines every hour from 08:00 to 16:00; index values refresh from 09:00–09:30 and 15:15–15:45 only.
 
 | Collection | Content |
 |---|---|

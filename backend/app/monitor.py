@@ -5,12 +5,19 @@ from .db import latest_market_snapshot, latest_recommendations, save_market_snap
 from .intelligence.live import market_intelligence
 from .market.indices import index_quotes
 from .tracker import IST, build_tracker
-from .market.calendar import is_market_refresh_window, is_tracker_hours
+from .market.calendar import is_market_refresh_window, is_news_hours, is_tracker_hours
 
 
 def run_monitor():
     now = datetime.now(IST)
     day = now.strftime("%Y-%m-%d")
+    if not is_tracker_hours(now) and is_news_hours(now):
+        # Before 09:00 and at 16:00 only the cues are due; everything else saved earlier is kept.
+        intelligence = market_intelligence()
+        save_market_snapshot({**(latest_market_snapshot() or {}), "date": day, "updated_at": now.isoformat(),
+                              "intelligence": intelligence})
+        print(f"{now:%Y-%m-%d %H:%M} recorded global cues")
+        return {"recorded": "intelligence"}
     if not is_tracker_hours(now):
         print(f"Skipped market refresh outside market hours: {now:%Y-%m-%d %H:%M} IST")
         return {"skipped": True, "reason": "outside_market_hours"}
