@@ -46,7 +46,7 @@ def get_indices():
 
 @app.get("/api/intelligence")
 def get_intelligence():
-    if is_market_refresh_window():
+    if is_tracker_hours():
         return market_intelligence()
     snapshot = latest_market_snapshot() or {}
     return snapshot.get("intelligence") or {
@@ -67,7 +67,7 @@ def get_global_briefing():
 @app.get("/api/tracker")
 def get_tracker():
     if is_tracker_hours():
-        return build_tracker()
+        return {**build_tracker(), "live": True}
     saved = (latest_market_snapshot() or {}).get("tracker")
     # Nothing saved yet (for example just after an upgrade): work it out rather than show zeros.
     return {**saved, "market_open": False, "cached": True} if saved else build_tracker()

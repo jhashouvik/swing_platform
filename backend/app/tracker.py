@@ -145,7 +145,7 @@ def build_tracker(max_age_seconds=60):
         done = saved_outcomes()
         pending = sorted({p["symbol"] for d, p in picks if (d, p["symbol"]) not in done})
         prices = YahooEodProvider().fetch_many(pending, period="6mo", auto_adjust=False,
-                                                max_age_seconds=300) if pending else {}
+                                                max_age_seconds=60) if pending else {}
         items, intraday = [], IntradayResolver(auto_adjust=False)
         for date, pick in picks:
             item = done.get((date, pick["symbol"])) or {**evaluate_pick(

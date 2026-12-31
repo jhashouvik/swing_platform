@@ -72,7 +72,7 @@ function Tracker({ data, error }) {
   const rows = data.items.filter(t => view === 'all' || (view === 'active' ? active(t) : !active(t)));
   const s = data.summary;
   return <section className="backtest-result">
-    <p className="note">{data.market_open ? 'Market open · prices refresh about every 5 minutes' : 'Market closed · showing latest saved snapshot'} · checked {new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Prices can be delayed, so place the stop loss and target with your broker.</p>
+    <p className="note">{data.market_open ? 'Market open · prices refresh about every minute' : 'Market closed · showing latest saved snapshot'} · checked {new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Prices can be delayed, so place the stop loss and target with your broker.</p>
     {error && <div className="error">{error}</div>}
     <div className="backtest-grid">{[['Holding', s.open], ['Waiting to buy', s.waiting], ['Target hit', s.target_hit], ['Stop loss hit', s.stop_hit], ['Win rate (closed)', s.win_rate_pct == null ? '—' : `${s.win_rate_pct}%`]].map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div>
     <div className="tabs filter">{[['active', 'Active'], ['closed', 'Closed'], ['all', 'All']].map(([key, label]) => <button key={key} className={view === key ? 'tab active' : 'tab'} onClick={() => setView(key)}>{label}</button>)}</div>
@@ -134,12 +134,12 @@ export default function Dashboard({ user, onAccount, onAdmin, onSignOut }) {
     if(tab!=='tracker')return;
     let timer,stopped=false;
     async function refresh(){
-      let open=true;
+      let live=true;
       try{const response=await apiFetch(`${API}/api/tracker`);if(!response.ok)throw new Error('Could not load the tracker. Check the backend logs.');
-        const payload=await response.json();open=payload.market_open;if(!stopped){setTracker(payload);setTrackerError('');}}
+        const payload=await response.json();live=Boolean(payload.live);if(!stopped){setTracker(payload);setTrackerError('');}}
       catch(e){if(!stopped)setTrackerError(e.message);}
       // keep checking slowly after hours, so it picks up the next session by itself
-      if(!stopped)timer=setTimeout(refresh,open?60000:900000);
+      if(!stopped)timer=setTimeout(refresh,live?60000:300000);
     }
     refresh();
     return()=>{stopped=true;clearTimeout(timer);};

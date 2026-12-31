@@ -26,4 +26,5 @@ def assess(bars_by_ticker):
 
 
 def global_snapshot():
-    return assess(YahooEodProvider().fetch_many([f[0] for f in FACTORS], period="5d"))
+    return assess(YahooEodProvider().fetch_many([f[0] for f in FACTORS], period="5d",
+                                               max_age_seconds=3600))

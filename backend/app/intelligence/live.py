@@ -1,4 +1,4 @@
-"""Current global cues and market headlines, cached for 15 minutes."""
+"""Current global cues and market headlines, cached for an hour."""
 from datetime import datetime
 from threading import Lock
 from time import monotonic
@@ -11,12 +11,12 @@ _lock = Lock()
 _cache = {"at": None, "value": None}
 
 
-def market_intelligence(max_age_seconds=900):
+def market_intelligence(max_age_seconds=3600):
     from ..market.cache import get_or_load
     return get_or_load("derived_market_intelligence", {"scope": "global_india_news"}, 
                        lambda: _market_intelligence_uncached(max_age_seconds), ttl_seconds=max_age_seconds)
 
-def _market_intelligence_uncached(max_age_seconds=900):
+def _market_intelligence_uncached(max_age_seconds=3600):
     with _lock:
         if _cache["at"] is not None and monotonic() - _cache["at"] < max_age_seconds:
             return _cache["value"]

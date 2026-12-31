@@ -20,10 +20,10 @@ def run_monitor():
               or i.get("entry_date") == day]
     save_pick_snapshots(day, now.isoformat(), active)
     snapshot = {"date": day, "updated_at": now.isoformat(), "tracker": tracker}
-    # Index values and global cues refresh only around the open and close; keep the last ones in between.
+    # Index values refresh only around the open and close; keep the last ones in between.
     previous = latest_market_snapshot() or {}
     for name, read in (("indices", index_quotes), ("intelligence", market_intelligence)):
-        if not is_market_refresh_window(now):
+        if name == "indices" and not is_market_refresh_window(now):
             if name in previous:
                 snapshot[name] = previous[name]
             continue
