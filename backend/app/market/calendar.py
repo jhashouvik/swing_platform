@@ -10,6 +10,7 @@ ORDER_CUTOFF = time(9, 0)  # after this, today's opening price can no longer be 
 MARKET_OPEN = time(9, 15)
 MARKET_CLOSE = time(15, 30)
 REFRESH_WINDOWS = ((time(9, 0), time(9, 30)), (time(15, 15), time(15, 45)))
+TRACKER_HOURS = (time(9, 0), time(15, 45))  # 15 minutes either side of the session
 DATA_SETTLED = time(16, 0)   # today's daily bar is used from here
 CALENDAR_END = date(2027, 12, 31)
 MAX_DAYS_AHEAD = 60
@@ -81,6 +82,15 @@ def is_market_refresh_window(now=None):
     return is_trading_day(local.date()) and any(
         start <= local.time() <= end for start, end in REFRESH_WINDOWS
     )
+
+
+def is_tracker_hours(now=None):
+    """The tracker follows open trades all through the session, unlike the other live panels."""
+    now = now or datetime.now(IST)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=IST)
+    local = now.astimezone(IST)
+    return is_trading_day(local.date()) and TRACKER_HOURS[0] <= local.time() <= TRACKER_HOURS[1]
 
 
 def next_market_refresh_interval_ms(now=None):

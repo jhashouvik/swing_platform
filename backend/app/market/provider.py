@@ -28,7 +28,8 @@ class YahooEodProvider:
         result = self.fetch_many([symbol], period=period)
         return result.get(symbol, pd.DataFrame())
 
-    def fetch_many(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True) -> dict[str, pd.DataFrame]:
+    def fetch_many(self, symbols: list[str], period="2y", chunk_size=50, auto_adjust=True,
+                   max_age_seconds=6 * 60 * 60) -> dict[str, pd.DataFrame]:
         """Read/write shared OHLCV in bounded batches so cache documents stay below Mongo's 16 MB limit."""
         clean = list(dict.fromkeys(str(s).strip().upper() for s in symbols if s))
         now = datetime.now(IST)
@@ -37,6 +38,8 @@ class YahooEodProvider:
         for offset in range(0, len(clean), chunk_size):
             batch = clean[offset:offset + chunk_size]
             key = {"symbols": sorted(batch), "period": period, "auto_adjust": auto_adjust, "session": session}
+            if max_age_seconds < 6 * 60 * 60:  # never serve a longer-lived copy to a caller wanting fresh prices
+                key["max_age"] = max_age_seconds
 
             def load(batch=batch):
                 frames = self._fetch_many_uncached(batch, period, chunk_size, auto_adjust)
@@ -45,7 +48,7 @@ class YahooEodProvider:
 
             records = get_or_load(
                 "daily_ohlcv", key, load,
-                ttl_seconds=lambda rows, size=len(batch): 6 * 60 * 60 if len(rows) >= max(1, int(size * 0.9)) else 60,
+                ttl_seconds=lambda rows, size=len(batch): max_age_seconds if len(rows) >= max(1, int(size * 0.9)) else 60,
                 wait_seconds=660,
             )
             for symbol, rows in records.items():

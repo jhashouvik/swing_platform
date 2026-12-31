@@ -14,7 +14,7 @@ from .db import latest_global_briefing
 from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state, request_cancel, forget_result
 from .simulation import SimulationRequest, run_simulation
-from .market.calendar import HOLIDAYS, buy_day_range, check_buy_day, is_market_refresh_window
+from .market.calendar import HOLIDAYS, buy_day_range, check_buy_day, is_market_refresh_window, is_tracker_hours
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
 app.middleware("http")(auth_api.require_login)  # added before CORS, so refusals still carry CORS headers
@@ -66,13 +66,11 @@ def get_global_briefing():
 
 @app.get("/api/tracker")
 def get_tracker():
-    if is_market_refresh_window():
+    if is_tracker_hours():
         return build_tracker()
-    snapshot = latest_market_snapshot() or {}
-    return snapshot.get("tracker") or {
-        "items": [], "summary": {"open": 0, "waiting": 0, "target_hit": 0, "stop_hit": 0, "win_rate_pct": None},
-        "updated_at": snapshot.get("updated_at"), "market_open": False, "cached": True,
-    }
+    saved = (latest_market_snapshot() or {}).get("tracker")
+    # Nothing saved yet (for example just after an upgrade): work it out rather than show zeros.
+    return {**saved, "market_open": False, "cached": True} if saved else build_tracker()
 
 
 @app.get("/api/backtest/latest")
