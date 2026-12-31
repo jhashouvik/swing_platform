@@ -58,7 +58,9 @@ function Result({ report }) {
       {report.complete && ' · finished'}
     </p>
     {report.no_pick_days?.length > 0 && <p className="note">No picks were saved in time for {report.no_pick_days.map(day).join(', ')}, so nothing was bought then.</p>}
-    <Orders report={report} />
+    {report.live && <div className="sim-status"><b>Live view · provisional · updated {new Date(report.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</b>
+      <p>Today's trading is included using current prices, which may be delayed. Nothing is saved. Press Update after 4 pm for the final result.</p></div>}
+    {!report.live && <Orders report={report} />}
     <div className="backtest-grid sim-tiles">{tiles.map(([label, value, cls]) => <div key={label}><small>{label}</small><b className={cls || ''}>{value}</b></div>)}</div>
     <ValueChart curve={report.curve} invested={s.invested} />
     <h3>Still holding</h3>
@@ -85,6 +87,25 @@ export default function Simulation({ api }) {
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [running, setRunning] = useState(false), [notice, setNotice] = useState('');
   const report = reports[mode];
   const keep = result => setReports(all => ({ ...all, [result.mode]: result }));
+
+  // While the market is open, show the running simulation at current prices, refreshed every minute.
+  const [live, setLive] = useState(null);
+  const running_forward = mode === 'forward' && report && !report.complete && !busy;
+  useEffect(() => {
+    setLive(null);
+    if (!running_forward) return undefined;
+    let timer, stopped = false;
+    async function refresh() {
+      try {
+        const response = await apiFetch(`${api}/api/simulation/live`);
+        if (response.ok) { const payload = await response.json(); if (!stopped) setLive(payload); }
+      } catch { /* keep the last values and try again */ }
+      if (!stopped) timer = setTimeout(refresh, 60000);
+    }
+    refresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [running_forward, reports.forward?.created_at]);
+  const shown = running_forward && live?.live ? live.report : report;
 
   const loadCalendar = async () => {
     const response = await apiFetch(`${api}/api/simulation/calendar`);
@@ -190,6 +211,7 @@ export default function Simulation({ api }) {
     {busy && <div className="task-status"><b>Simulation:</b> {busy}</div>}
     {error && <div className="error">{error}</div>}
     {notice && <div className="task-status" role="status">{notice}{report && ' The result below is from an earlier run.'}</div>}
-    {report ? <Result report={report} /> : !busy && <p className="note">Set your numbers and press {mode === 'forward' ? 'Start new' : 'Replay'}.{mode === 'replay' && ' It can take a few minutes.'}</p>}
+    {running_forward && live?.reason && <p className="note">Live view: {live.reason}</p>}
+    {report ? <Result report={shown} /> : !busy && <p className="note">Set your numbers and press {mode === 'forward' ? 'Start new' : 'Replay'}.{mode === 'replay' && ' It can take a few minutes.'}</p>}
   </section>;
 }

@@ -1,9 +1,11 @@
 import unittest
+from datetime import datetime
 
 import pandas as pd
 
 from app import scan_manager
-from app.simulation import SimulationRequest, _next_orders, order_charges, shares_for, simulate
+from app.market.calendar import IST
+from app.simulation import SimulationRequest, _live_report, _next_orders, order_charges, shares_for, simulate
 
 DAYS = ["2026-01-01", "2026-01-02", "2026-01-05", "2026-01-06", "2026-01-07"]
 
@@ -22,6 +24,25 @@ def request(**kwargs):
 
 
 class SimulationTests(unittest.TestCase):
+    def test_live_view_buys_at_todays_open_without_selling_on_time(self):
+        history = pd.bdate_range(end="2026-12-31", periods=10)
+
+        class Prices:
+            def fetch_many(self, symbols, **kwargs):
+                return {s: pd.DataFrame({"date": history, "open": 100.0, "high": 101.0, "low": 99.0,
+                                         "close": 100.5, "volume": 1}) for s in symbols}
+
+        saved = {"request": request(stocks=1, days=5, start_date="2026-12-31").model_dump()}
+        documents = [{"signal_date": "2026-12-30", "created_at": datetime(2026, 12, 30, 11, 0), "recommendations": [
+            {"symbol": "A", "close": 100, "entry_low": 99, "entry_high": 101, "target": 103, "stop_loss": 98,
+             "max_holding_days": 1}]}]
+        answer = _live_report(saved, documents, datetime(2026, 12, 31, 11, 0, tzinfo=IST), Prices())
+        report = answer["report"]
+        self.assertEqual([h["symbol"] for h in report["holdings"]], ["A"])
+        self.assertEqual([e["action"] for e in report["events"]], ["buy"])
+        closed = _live_report(saved, documents, datetime(2026, 12, 31, 15, 40, tzinfo=IST), Prices())["report"]
+        self.assertEqual([e["action"] for e in closed["events"]], ["buy", "sell"])
+
     def test_charges_include_brokerage_taxes_and_dp(self):
         self.assertAlmostEqual(order_charges(20000, "buy", 20), 20 + 20 + 0.61 + 0.02 + 3.71 + 3, delta=0.05)
         self.assertGreater(order_charges(20000, "sell", 20), order_charges(20000, "buy", 20))

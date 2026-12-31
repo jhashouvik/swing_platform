@@ -13,7 +13,7 @@ from .intelligence.live import market_intelligence
 from .db import latest_global_briefing
 from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state, request_cancel, forget_result
-from .simulation import SimulationRequest, run_simulation
+from .simulation import SimulationRequest, live_simulation, run_simulation
 from .market.calendar import HOLIDAYS, buy_day_range, check_buy_day, is_news_hours, is_tracker_hours
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
@@ -127,6 +127,13 @@ def _owners(request):
 @app.get("/api/simulation/latest")
 def get_latest_simulation(request: Request, mode: Mode = "forward"):
     return latest_simulation(mode, _owners(request)) or {"available": False}
+
+
+@app.get("/api/simulation/live")
+def get_live_simulation(request: Request):
+    """The running forward simulation at current prices, during market hours. Not saved."""
+    saved = latest_simulation("forward", _owners(request))
+    return live_simulation(saved, request.state.user["username"]) if saved else {"live": False}
 
 
 def _start_simulation(simulation, request):

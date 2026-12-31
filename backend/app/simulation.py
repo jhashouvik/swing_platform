@@ -8,9 +8,10 @@ Rules, in the order they happen each session:
 3. Money from a sale is available again from the next session, with the profit or loss in it.
 """
 import csv
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time as clock, timezone
 from math import floor
 from pathlib import Path
+from threading import Lock
 from typing import Optional
 
 import pandas as pd
@@ -18,7 +19,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .backtest import _exit_levels, _market_context, _resolve_day
 from .config import settings
-from .market.calendar import IST, DATA_SETTLED, ORDER_CUTOFF, next_trading_day, previous_trading_day
+from .market.calendar import (IST, DATA_SETTLED, MARKET_CLOSE, ORDER_CUTOFF, is_trading_day, next_trading_day,
+                              previous_trading_day)
 from .market.intraday import IntradayResolver
 from .market.provider import YahooEodProvider, completed_bars
 from .scan_manager import check_cancel
@@ -79,7 +81,7 @@ def shares_for(budget, price, brokerage):
     return quantity
 
 
-def simulate(request, sessions, picks_by_signal_date, bars, start_index, intraday=None):
+def simulate(request, sessions, picks_by_signal_date, bars, start_index, intraday=None, open_day=None):
     """Pure replay. `sessions` are all trading dates as YYYY-MM-DD; `bars[symbol]` is indexed the same way."""
     weights = request.weights()
     slip = request.slippage_pct / 100
@@ -153,7 +155,8 @@ def simulate(request, sessions, picks_by_signal_date, bars, start_index, intrada
                 result = (float(bar["open"]), "signal_exit")
             else:
                 result = _resolve_day(bar, position["stop"], target, position["symbol"], intraday)
-            if result is None and position["days_held"] >= position["hold_days"]:
+            # `open_day` is still trading, so it has no closing price to sell at yet.
+            if result is None and position["days_held"] >= position["hold_days"] and day != open_day:
                 result = (float(bar["close"]), "time_exit")
             if result is None:
                 position["sell_next_open"] = bool(position["exit_rule"] == "close_above_sma5"
@@ -394,3 +397,74 @@ def run_simulation(request, progress_callback, owner=None):
         no_pick_days=[sessions[i] for i in range(start, start + len(window)) if sessions[i - 1] not in published] if forward else [],
     )
     return _finish(report, request, save_simulation, owner)
+
+
+LIVE_FROM, LIVE_UNTIL = clock(9, 15), DATA_SETTLED
+_live_lock = Lock()
+_live_cache = {}  # owner -> (saved run's time stamp, computed at, answer)
+
+
+def _live_report(saved, documents, now, provider, intraday=None):
+    """The saved forward run re-worked including today's unfinished candle. Nothing is stored."""
+    request = SimulationRequest(**saved["request"])
+    today = now.date().isoformat()
+    published = _published_picks(documents, in_time_only=True)
+    fetch = lambda symbols: provider.fetch_many(symbols, period="2y", auto_adjust=False, max_age_seconds=60)
+    benchmark = fetch(["^NSEI"]).get("^NSEI")
+    if benchmark is None or benchmark.empty:
+        return {"live": False, "reason": "NIFTY 50 prices are not available just now."}
+    sessions = benchmark["date"].dt.strftime("%Y-%m-%d").tolist()
+    if sessions[-1] != today:
+        return {"live": False, "reason": "Waiting for today's prices from Yahoo."}
+    start = next((i for i, d in enumerate(sessions) if d >= request.start_date), len(sessions))
+    window = sessions[start:start + request.days]
+    if start < 1 or today not in window:
+        return {"live": False}
+    signal_days = sessions[start - 1:start - 1 + len(window)]
+    symbols = sorted({p["symbol"] for d in signal_days for p in published.get(d, [])})
+    market = fetch(symbols) if symbols else {}
+    bars = {s: _by_day(f) for s, f in market.items() if not f.empty}
+    # Without today's price a first choice would be passed over for a backup, so wait instead.
+    late = [p["symbol"] for p in published.get(signal_days[-1], [])
+            if p["symbol"] not in bars or today not in bars[p["symbol"]].index]
+    if late:
+        return {"live": False, "reason": f"Waiting for today's price of {', '.join(late)}."}
+    picks = {}
+    for day in signal_days:
+        picks[day] = [p for p in published.get(day, []) if not (
+            p["symbol"] in bars and day in bars[p["symbol"]].index and p.get("close")
+            and abs(float(bars[p["symbol"]].loc[day, "close"]) / p["close"] - 1) > 0.15)]
+    report = simulate(request, sessions, picks, bars, start, intraday,
+                      open_day=today if now.time() < MARKET_CLOSE else None)
+    rows = benchmark.iloc[start:start + len(window)]
+    report.update(
+        live=True, updated_at=now.isoformat(), mode="forward", status="live", complete=False,
+        request=request.model_dump(), weights=[round(w * 100, 1) for w in request.weights()], next_orders=[],
+        period_start=window[0], period_end=window[-1], data_as_of=today,
+        nifty_return_pct=round((float(rows["close"].iloc[-1]) / float(rows["open"].iloc[0]) - 1) * 100, 2),
+        published_days=sum(d in published for d in signal_days), rebuilt_days=0,
+        no_pick_days=[window[i] for i, d in enumerate(signal_days) if d not in published],
+    )
+    return {"live": True, "report": report}
+
+
+def live_simulation(saved, owner, now=None):
+    from .db import recommendation_history
+    now = now or datetime.now(IST)
+    if not is_trading_day(now.date()) or not LIVE_FROM <= now.time() <= LIVE_UNTIL:
+        return {"live": False}
+    start = (saved.get("request") or {}).get("start_date")
+    if not start or start > now.date().isoformat():
+        return {"live": False}
+    with _live_lock:
+        cached = _live_cache.get(owner)
+        if cached and cached[0] == saved.get("created_at") and (now - cached[1]).total_seconds() < 55:
+            return cached[2]
+        try:
+            answer = _live_report(saved, recommendation_history(limit=300), now, YahooEodProvider(),
+                                  IntradayResolver(auto_adjust=False))
+        except Exception as exc:
+            print(f"Live simulation failed: {exc}")
+            answer = {"live": False, "reason": "Live prices could not be read just now."}
+        _live_cache[owner] = (saved.get("created_at"), now, answer)
+        return answer
