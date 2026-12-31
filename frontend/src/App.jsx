@@ -65,50 +65,27 @@ function nextStep(t) {
   return '—';
 }
 
-const CLOSED = ['target', 'stop_loss', 'time_exit', 'signal_exit'];
-const resultDate = t => CLOSED.includes(t.status) ? t.exit_date : t.status === 'entry_missed' ? t.entry_date : null;
-const netReturn = t => <td className={t.pnl_pct == null ? '' : t.pnl_pct < 0 ? 'loss' : 'gain'}>{t.pnl_pct == null ? '—' : `${formatNetReturn(t.pnl_pct)}%`}</td>;
-const lastPrice = t => <td>{exact(t.last_price)}{t.price_date && <small> on {shortDay(t.price_date)}</small>}</td>;
-const badge = t => <td><span className={`badge ${['waiting', 'open', 'exit_due'].includes(t.status) ? 'live' : t.status}`}>{trackerLabel(t)}</span></td>;
-
-const BUY_COLUMNS = [['Picked', t => <td>{shortDay(t.signal_date)}</td>], ['Symbol', t => <td><b>{t.symbol}</b></td>],
-  ['Buy only if it opens between', t => <td>{exact(t.entry_low)} – {exact(t.entry_high)}</td>], ['Last price', lastPrice],
-  ['Target', t => <td>{exact(t.target)}</td>], ['Stop', t => <td>{exact(t.stop_loss)}</td>]];
-const HOLD_COLUMNS = [['Picked', BUY_COLUMNS[0][1]], ['Symbol', BUY_COLUMNS[1][1]], ['Status', badge], ['Buy price', t => <td>{exact(t.entry)}</td>],
-  ['Last price', lastPrice], ['Target', BUY_COLUMNS[4][1]], ['Stop', BUY_COLUMNS[5][1]], ['Net return so far', netReturn], ['What to do', t => <td>{nextStep(t)}</td>]];
-const DONE_COLUMNS = [['Picked', BUY_COLUMNS[0][1]], ['Symbol', BUY_COLUMNS[1][1]], ['Result', badge], ['Buy price', t => <td>{exact(t.entry)}</td>],
-  ['Sell price', t => <td>{exact(t.exit)}</td>], ['Date', t => <td>{shortDay(resultDate(t))}</td>], ['Net return', netReturn]];
-
-function TrackerSection({ title, columns, rows, empty }) {
-  return <>
-    {title && <h3>{title}{rows.length > 0 && ` (${rows.length})`}</h3>}
-    {rows.length === 0 ? <p className="note">{empty}</p> : <div className="table-wrap"><table>
-      <thead><tr>{columns.map(([label]) => <th key={label}>{label}</th>)}</tr></thead>
-      <tbody>{rows.map(t => <tr key={`${t.signal_date}-${t.symbol}`}>{columns.map(([label, cell]) => <React.Fragment key={label}>{cell(t)}</React.Fragment>)}</tr>)}</tbody>
-    </table></div>}
-  </>;
-}
-
 function Tracker({ data, error }) {
+  const [view, setView] = useState('active');
   if (!data) return <p className="note">{error || 'Checking prices for your past picks…'}</p>;
-  const waiting = data.items.filter(t => t.status === 'waiting');
-  const holding = data.items.filter(t => ['open', 'exit_due'].includes(t.status));
-  const unchecked = data.items.filter(t => ['price_adjusted', 'no_data'].includes(t.status));
-  const done = data.items.filter(resultDate).sort((a, b) => resultDate(b).localeCompare(resultDate(a)));
-  const latest = done.length ? resultDate(done[0]) : null;
+  const active = t => ['waiting', 'open', 'exit_due'].includes(t.status);
+  const rows = data.items.filter(t => view === 'all' || (view === 'active' ? active(t) : !active(t)));
   const s = data.summary;
   return <section className="backtest-result">
     <p className="note">{data.market_open ? 'Market open · prices refresh about every minute' : 'Market closed · showing latest saved snapshot'} · checked {new Date(data.updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Prices can be delayed, so place the stop loss and target with your broker.</p>
     {error && <div className="error">{error}</div>}
-    <TrackerSection title="Buy at the next open" columns={BUY_COLUMNS} rows={waiting} empty="No new picks waiting to be bought."/>
-    <TrackerSection title="Holding now" columns={HOLD_COLUMNS} rows={holding} empty="No open trades."/>
-    <TrackerSection title={latest ? `Latest results · ${shortDay(latest)}` : 'Latest results'} columns={DONE_COLUMNS}
-      rows={done.filter(t => resultDate(t) === latest)} empty="No trade has closed yet."/>
-    {unchecked.length > 0 && <TrackerSection title="Check these yourself" columns={HOLD_COLUMNS} rows={unchecked}/>}
-    <h3>Track record</h3>
-    <p className="note">Closed trades from the last 30 pick days. A handful of trades is too few to judge the win rate.</p>
-    <div className="backtest-grid">{[['Closed trades', s.closed], ['Win rate', s.win_rate_pct == null ? '—' : `${s.win_rate_pct}%`], ['Average net return', s.average_return_pct == null ? '—' : `${formatNetReturn(s.average_return_pct)}%`], ['Target hit', s.target_hit], ['Stop loss hit', s.stop_hit]].map(([label, value]) => <div key={label}><small>{label}</small><b>{value ?? 0}</b></div>)}</div>
-    {done.length > 0 && <details><summary>All results ({done.length})</summary><TrackerSection columns={DONE_COLUMNS} rows={done}/></details>}
+    <div className="backtest-grid">{[['Holding', s.open], ['Waiting to buy', s.waiting], ['Target hit', s.target_hit], ['Stop loss hit', s.stop_hit], ['Win rate (closed)', s.win_rate_pct == null ? '—' : `${s.win_rate_pct}%`]].map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div>
+    <div className="tabs filter">{[['active', 'Active'], ['closed', 'Closed'], ['all', 'All']].map(([key, label]) => <button key={key} className={view === key ? 'tab active' : 'tab'} onClick={() => setView(key)}>{label}</button>)}</div>
+    {rows.length === 0 ? <p className="note">Nothing to show here yet.</p> : <div className="table-wrap"><table>
+      <thead><tr><th>Picked</th><th>Symbol</th><th>Status</th><th>Buy price</th><th>Last price</th><th>Target</th><th>Stop</th><th>Net return</th><th>What to do</th></tr></thead>
+      <tbody>{rows.map(t => <tr key={`${t.signal_date}-${t.symbol}`}>
+        <td>{shortDay(t.signal_date)}</td><td><b>{t.symbol}</b></td>
+        <td><span className={`badge ${active(t) ? 'live' : t.status}`}>{trackerLabel(t)}</span></td>
+        <td>{exact(t.entry)}</td><td>{exact(t.last_price)}</td><td>{exact(t.target)}</td><td>{exact(t.stop_loss)}</td>
+        <td className={t.pnl_pct == null ? '' : t.pnl_pct < 0 ? 'loss' : 'gain'}>{t.pnl_pct == null ? '—' : `${formatNetReturn(t.pnl_pct)}%`}</td>
+        <td>{nextStep(t)}</td>
+      </tr>)}</tbody>
+    </table></div>}
   </section>;
 }
 
