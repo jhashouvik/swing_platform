@@ -5,7 +5,7 @@ from .db import latest_market_snapshot, latest_recommendations, save_market_snap
 from .intelligence.live import market_intelligence
 from .market.indices import index_quotes
 from .tracker import IST, build_tracker
-from .market.calendar import is_market_refresh_window, is_news_hours, is_tracker_hours
+from .market.calendar import is_news_hours, is_tracker_hours
 
 
 def run_monitor():
@@ -27,13 +27,7 @@ def run_monitor():
               or i.get("entry_date") == day]
     save_pick_snapshots(day, now.isoformat(), active)
     snapshot = {"date": day, "updated_at": now.isoformat(), "tracker": tracker}
-    # Index values refresh only around the open and close; keep the last ones in between.
-    previous = latest_market_snapshot() or {}
     for name, read in (("indices", index_quotes), ("intelligence", market_intelligence)):
-        if name == "indices" and not is_market_refresh_window(now):
-            if name in previous:
-                snapshot[name] = previous[name]
-            continue
         try:
             snapshot[name] = read()
         except Exception as exc:  # one source failing must not lose the rest
