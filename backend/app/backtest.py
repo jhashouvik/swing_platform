@@ -366,7 +366,7 @@ def load_market_data(progress, period):
             "intraday": IntradayResolver()}
 
 
-def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, save=True, trade_rule=None):
+def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, save=True, trade_rule=None, signal_rule=None):
     progress = progress_callback or update_progress
     strategy = strategy or settings.strategy
     if strategy not in STRATEGIES:
@@ -385,8 +385,11 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
             if i < next_available: continue
             row, date = x.iloc[i], pd.Timestamp(x.iloc[i]["date"])
             sentiment = sentiment_by_date.get(date, {"score": 50, "regime": "neutral"})
-            candidate = score_indicated_row(symbol, row, benchmark_returns.get(date), settings.capital_inr, sentiment,
-                                            strategy, uptrend_by_date.get(date, False))
+            if signal_rule:
+                candidate = signal_rule(symbol, row, benchmark_returns.get(date), settings.capital_inr, sentiment, date)
+            else:
+                candidate = score_indicated_row(symbol, row, benchmark_returns.get(date), settings.capital_inr, sentiment,
+                                                strategy, uptrend_by_date.get(date, False))
             if not candidate: continue
             hold = candidate.get("max_holding_days") or holding_days
             day = date.strftime("%Y-%m-%d")
