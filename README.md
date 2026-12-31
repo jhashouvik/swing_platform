@@ -234,10 +234,10 @@ docker compose run --rm -e MONGODB_URI=mongodb://mongo:27017 backend python -m a
 Monthly: hold the 20 strongest NIFTY 500 stocks by 6 and 12 month return, or cash when NIFTY 50 is below its 200-day average. The table compares it with NIFTY 50 and with the average NIFTY 500 stock. The NIFTY 50 figure leaves out dividends, and using today's stock list for past years flatters the strategy.
 
 
-### Sector strength and 20-day crossover test
+### Sector, crossover, liquidity and price action test
 
 ```
 docker compose run --rm -e MONGODB_URI=mongodb://mongo:27017 backend python -m app.factor_research
 ```
 
-Compares the live momentum rules with and without a sector-strength filter, and an entry for stocks just under their 20-day average and rising. Sectors come from the exchange's NIFTY 500 list.
+Compares the live momentum rules with and without a sector-strength filter, with a 5 crore liquidity minimum, plus entries for a 20-day average crossover and a breakout above the 20-day high. Sectors come from the exchange's NIFTY 500 list.

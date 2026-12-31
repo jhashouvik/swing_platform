@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from app.factor_research import crossover_candidate, make_signal_rule, strong_sectors
+from app.factor_research import breakout_candidate, crossover_candidate, make_signal_rule, strong_sectors
 
 ROW = {"close": 99.5, "sma_20": 100.0, "return_5": 0.02, "return_20": 0.01, "volume_ratio": 1.5,
        "avg_value_20": 1e8}
@@ -13,6 +13,12 @@ class FactorResearchTests(unittest.TestCase):
         self.assertIsNotNone(crossover_candidate("A", ROW, {"score": 60}))
         for change in ({"close": 100.5}, {"close": 98.5}, {"return_5": -0.01}, {"volume_ratio": 1.0}):
             self.assertIsNone(crossover_candidate("A", {**ROW, **change}, {"score": 60}))
+
+    def test_breakout_needs_a_strong_close_above_the_range(self):
+        day = {**ROW, "close": 104.0, "high": 104.5, "low": 101.0, "high_20_prev": 103.0, "volume_ratio": 2.0}
+        self.assertIsNotNone(breakout_candidate("A", day, {"score": 60}))
+        for change in ({"close": 102.0}, {"high": 110.0}, {"volume_ratio": 1.2}, {"avg_value_20": 3e7}):
+            self.assertIsNone(breakout_candidate("A", {**day, **change}, {"score": 60}))
 
     def test_sector_filter_keeps_only_sectors_beating_the_index(self):
         day = pd.Timestamp("2026-01-02")
