@@ -366,7 +366,7 @@ def load_market_data(progress, period):
             "intraday": IntradayResolver()}
 
 
-def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, save=True):
+def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, save=True, trade_rule=None):
     progress = progress_callback or update_progress
     strategy = strategy or settings.strategy
     if strategy not in STRATEGIES:
@@ -406,7 +406,7 @@ def run_backtest(progress_callback=None, period="5y", strategy=None, data=None, 
                 continue
             entry_date = pd.Timestamp(x.iloc[i + 1]["date"]).strftime("%Y-%m-%d")
             record["entry_date"] = entry_date
-            result = _simulate_trade(x, i, candidate, holding_days, data.get("intraday"))
+            result = (trade_rule or _simulate_trade)(x, i, candidate, holding_days, data.get("intraday"))
             if result is None:
                 # Keep unfilled signals: they still occupy one of the day's published picks.
                 signals.append({**record, "filled": False, "status": "entry_missed", "exit_date": entry_date})

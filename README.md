@@ -204,3 +204,22 @@ A rejection counts only if its confidence is medium or high and it cites a risk 
 Set the variable on both the backend and the worker, with `OPENROUTER_API_KEY`. It applies from the next published scan.
 
 This has not been shown to improve results: an LLM review cannot be backtested fairly. Start with `shadow`, and after enough trades have closed run `python -m app.ai_report` to compare outcomes by verdict before using `llm`.
+
+## Selling rules research (branch `feature/dynamic-exit`)
+
+Compares the fixed holding period with selling rules that follow the price and market. Same entries, momentum strategy. It changes nothing in the live app.
+
+```
+docker compose build backend
+docker compose run --rm -e MONGODB_URI=mongodb://mongo:27017 backend python -m app.exit_research
+```
+
+| Row | Rule added to the usual target, stop and 4 days |
+|---|---|
+| protect gain | Once up 1.5%, the stop moves to the buy price |
+| trend break | A close below the 9-day average sells at the next open |
+| weak market | When market mood is bearish, the stop tightens to 1% |
+| hold winners | A rising winner is held up to 8 days, stop at the buy price |
+| all together | All four |
+
+Results go to `backend/data/exit_comparison.csv`. News-based selling is not included because it cannot be backtested fairly.
