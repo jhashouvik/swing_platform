@@ -54,17 +54,20 @@ export function DailyBriefing({ api }) {
     </button>
     {expanded && <div className="briefing-expanded">
       {briefing ? <>
-        <p className="briefing-summary">{briefing.summary}</p>
+        {briefing.sections?.length ? <div className="briefing-sections">
+          {briefing.sections.map(part => <div key={part.title}><h4>{part.title}</h4><p>{part.text}</p></div>)}
+        </div> : <p className="briefing-summary">{briefing.summary}</p>}
         <div className="briefing-meta">Published {timestamp(briefing.updated_at)} · {briefing.source} · {briefing.method === 'openrouter' ? 'AI-assisted summary' : 'Headline-based summary'}</div>
         <div className="briefing-topics">{['Global markets', 'Geopolitics', 'Global policy', 'India impact'].map(topic =>
           <span key={topic} className={briefing.categories?.includes(topic) ? 'topic available' : 'topic'}>{topic}</span>)}</div>
         {briefing.headlines?.length > 0 && <div className="briefing-news">
-          <h4>News behind today's briefing</h4>
+          <details><summary>News behind today's briefing ({briefing.headlines.length})</summary>
           {briefing.headlines.map(item => <article key={item.link}>
             <span>{item.category}</span>
             <a href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
             <small>{day(item.published)}</small>
           </article>)}
+          </details>
         </div>}
         <p className="briefing-disclaimer">For research context only, not a buy/sell recommendation. Verify important developments with the linked original sources.</p>
       </> : <p className="briefing-summary">The first briefing will appear after the scheduled 08:00 AM IST refresh. It will summarize global market, geopolitical and policy developments relevant to Indian investors.</p>}

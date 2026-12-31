@@ -15,4 +15,5 @@ job() { echo "$1 cd /app && /usr/local/bin/python -m $2 >> $(log "$3") 2>&1"; }
 } | crontab -
 
 echo "Scheduled jobs:"; crontab -l
+cd /app && /usr/local/bin/python -m app.intelligence.daily_briefing --if-outdated >> "$(log briefing)" 2>&1 || true
 exec cron -f
