@@ -9,7 +9,7 @@ from .agents.graph import build_graph
 from .db import save_recommendation_run, recommendation_history, india_today, latest_model
 from .tracker import signal_cutoff
 from .intelligence.global_markets import global_snapshot
-from .intelligence.review import review_candidate
+from .intelligence.review import market_note, review_candidate
 from .intelligence.screen import screen
 from .learning.model import apply_learning
 from .config import settings
@@ -134,6 +134,7 @@ def run_scan(progress_callback=None):
         "market_sentiment": sentiment, "recommendations": recommendations,
         "global_context": global_context, "learned_ranking": learned_ranking, "left_out": left_out,
         "analysis_mode": mode, "ai_rejected": ai_rejected,
+        "market_note": market_note(sentiment, global_context) if mode != "python" else None,
         "selection_count": len(recommendations), "daily_locked": True,
         "strategy": settings.strategy, "status": "research_only",
         "pipeline_message": f"{len(qualified)} passed filters; {len(left_out)} left out on checks; {len(recommendations)} published.",

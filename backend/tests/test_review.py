@@ -4,7 +4,7 @@ import unittest
 import pandas as pd
 
 from app.config import Settings
-from app.intelligence.review import blocks, parse_review, review_candidate, risk_flags
+from app.intelligence.review import blocks, market_note, parse_review, review_candidate, risk_flags
 from app.intelligence.screen import screen
 
 PICK = {"symbol": "AAA", "entry_high": 100.0, "stop_loss": 98.0, "target": 103.0, "market_regime": "bearish"}
@@ -50,6 +50,11 @@ class ReviewTests(unittest.TestCase):
         picked, left = run(True)
         self.assertEqual([p["symbol"] for p in picked], ["BBB", "CCC"])
         self.assertEqual(left[0]["pick"]["stop_loss"], 98.0)
+
+    def test_market_note_is_text_only_and_fails_quietly(self):
+        self.assertEqual(market_note({"score": 34}, {}, lambda p: " Weak breadth.\n"), "Weak breadth.")
+        for ask in (lambda p: "", lambda p: "x" * 500, lambda p: 1 / 0):
+            self.assertIsNone(market_note({"score": 34}, {}, ask))
 
     def test_mode_setting(self):
         self.assertEqual(Settings(analysis_mode=" LLM ").analysis_mode, "llm")

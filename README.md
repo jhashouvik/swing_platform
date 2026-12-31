@@ -196,7 +196,7 @@ The scan, score, ranking and price levels are always calculated in Python. This 
 | Value | Effect |
 |---|---|
 | `python` (default) | No review. The LLM is still used, as before, for news scoring and the one-line explanation. |
-| `shadow` | Each pick gets a verdict (pass, caution, reject) that is stored and shown. Picks do not change. |
+| `shadow` | A two-sentence AI note explains the market score. Each pick gets a verdict (pass, caution, reject) that is stored and shown. Picks do not change. |
 | `llm` | A rejection removes the pick and the next ranked stock takes its place. Order, entry, target and stop never change. |
 
 A rejection counts only if its confidence is medium or high and it cites a risk flag or headline that was supplied. If the model cannot be reached, the pick is kept and marked as not reviewed. If it rejects many, fewer than `MAX_RECOMMENDATIONS` may be published.

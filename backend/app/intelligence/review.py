@@ -88,6 +88,26 @@ def ask_model(prompt):
     return str(llm.invoke(prompt).content)
 
 
+def market_note(sentiment, global_context, ask=ask_model):
+    """Two plain sentences on the Python market score. Text only: it never changes the score or the picks."""
+    if ask is ask_model and not settings.openrouter_api_key:
+        return None
+    facts = {"score_out_of_100": sentiment.get("score"), "regime": sentiment.get("regime"),
+             "breadth_pct": sentiment.get("breadth_pct"), "nifty_20d_pct": sentiment.get("nifty_20d_return_pct"),
+             "bank_nifty_20d_pct": sentiment.get("bank_20d_return_pct"), "india_vix": sentiment.get("india_vix"),
+             "overseas": global_context}
+    try:
+        answer = ask("In at most two short, plain sentences (40 words in total), tell an ordinary Indian investor why "
+                     "the market score is what it is and the main global risk, if any. Use only this JSON. "
+                     "No advice and no price predictions. Reply with the sentences only.\n"
+                     + json.dumps(facts, default=str))
+        text = " ".join(answer.split())
+        return text if 0 < len(text) <= 400 else None
+    except Exception as exc:
+        print(f"Market note unavailable: {exc}")
+        return None
+
+
 def review_candidate(candidate, intel, frame, market, ask=ask_model):
     """Never raises: if the check cannot run, the pick is marked and left to the Python rules."""
     try:
