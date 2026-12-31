@@ -3,6 +3,7 @@ import { apiFetch } from './auth';
 import { RefreshCw, Search, SlidersHorizontal, ArrowUpDown, Activity, ShieldCheck, TrendingUp, Award, FlaskConical, UserRound, ChevronDown, Settings, Shield, LogOut } from 'lucide-react';
 import RecommendationCard from './components/RecommendationCard';
 import IndexTicker from './components/IndexTicker';
+import HolidayNotice from './components/HolidayNotice';
 import Intelligence, { DailyBriefing, useIntelligence } from './components/Intelligence';
 import Simulation from './components/Simulation';
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8001';
@@ -157,6 +158,7 @@ export default function Dashboard({ user, onAccount, onAdmin, onSignOut }) {
   const sentiment=data?.market_sentiment;
   return <main className="page"><header className="nav"><div className="brand"><span className="brand-mark">◆</span> N S E <b>500</b></div><div className="nav-right profile-area"><button className={`profile-trigger ${profileOpen ? "is-open" : ""}`} type="button" aria-label="Open account menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(open => !open)}><span className="profile-avatar"><UserRound size={19}/></span><span className="profile-trigger-label">My account</span><ChevronDown size={15}/></button>{profileOpen&&<><button className="profile-dismiss" aria-label="Close account menu" onClick={()=>setProfileOpen(false)}/><div className="profile-menu"><div className="profile-summary"><span className="profile-avatar large"><UserRound size={21}/></span><div><b>{user.username}</b><small>{admin ? "Administrator" : "Standard user"}</small></div></div><div className="profile-divider"/><button className="profile-menu-item" onClick={()=>{setProfileOpen(false);onAccount();}}><Settings size={16}/>Account settings</button>{admin&&<button className="profile-menu-item" onClick={()=>{setProfileOpen(false);onAdmin();}}><Shield size={16}/>Admin console<span className="admin-pill">ADMIN</span></button>}<div className="profile-divider"/><button className="profile-menu-item signout-item" onClick={()=>{setProfileOpen(false);onSignOut();}}><LogOut size={16}/>Sign out</button></div></>}</div></header>
     <IndexTicker api={API} globalFactors={intelligence?.global?.factors}/>
+    <HolidayNotice api={API}/>
     <section className="content">
       <div className="hero"><div><div className="eyebrow">INDIA EQUITIES · SWING RESEARCH</div><h1>Daily stock intelligence</h1><p>Ranked swing-trade candidates for the next 3–4 trading sessions.</p></div>{admin&&<button className="run-btn" onClick={()=>startTask('/api/recommendations/run')} disabled={loading}><RefreshCw size={16}/>{loading?'Working…':'Run scan'}</button>}</div>
       <DailyBriefing api={API}/>

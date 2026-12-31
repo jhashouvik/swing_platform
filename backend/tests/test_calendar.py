@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime
 
-from app.market.calendar import IST, buy_day_range, check_buy_day, previous_trading_day, is_market_refresh_window, is_tracker_hours, is_news_hours
+from app.market.calendar import holiday_notice, IST, buy_day_range, check_buy_day, previous_trading_day, is_market_refresh_window, is_tracker_hours, is_news_hours
 from app.simulation import SimulationRequest, _published_picks, _waiting_report
 
 WED_EVENING = datetime(2026, 12, 30, 16, 30, tzinfo=IST)
@@ -41,6 +41,13 @@ class CalendarTests(unittest.TestCase):
         self.assertTrue(is_tracker_hours(datetime(2026, 12, 31, 15, 45, 2, tzinfo=IST)))
         for hour, minute, expected in ((7, 59, False), (8, 0, True), (16, 0, True), (16, 1, False)):
             self.assertEqual(is_news_hours(datetime(2026, 12, 31, hour, minute, 1, tzinfo=IST)), expected)
+
+    def test_holiday_line_shows_only_around_a_holiday(self):
+        self.assertIsNone(holiday_notice(date(2026, 12, 31)))  # 1 January is a trading day
+        self.assertEqual(holiday_notice(date(2027, 1, 25)), "Market closed tomorrow, 26 Jan: Republic Day.")
+        self.assertEqual(holiday_notice(date(2027, 3, 19)), "Market closed on Monday, 22 Mar: Holi.")
+        self.assertEqual(holiday_notice(date(2027, 3, 22)), "Market closed today, 22 Mar: Holi.")
+        self.assertIsNone(holiday_notice(date(2027, 1, 22)))
 
     def test_today_is_allowed_only_before_the_open(self):
         self.assertEqual(buy_day_range(datetime(2026, 12, 30, 8, 30, tzinfo=IST))[0], date(2026, 12, 30))

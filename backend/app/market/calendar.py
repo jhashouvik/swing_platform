@@ -35,6 +35,18 @@ def is_trading_day(day):
     return day.weekday() < 5 and day not in HOLIDAYS
 
 
+def holiday_notice(today):
+    """A line about an exchange holiday, from the last trading day before it until the holiday ends."""
+    day = today
+    while True:
+        if day in HOLIDAYS and day.weekday() < 5:
+            when = "today" if day == today else "tomorrow" if day - today == timedelta(days=1) else f"on {day:%A}"
+            return f"Market closed {when}, {day.day} {day:%b}: {HOLIDAYS[day]}."
+        day += timedelta(days=1)
+        if day.weekday() < 5 and day not in HOLIDAYS:
+            return None
+
+
 def next_trading_day(day):
     day += timedelta(days=1)
     while not is_trading_day(day):

@@ -223,3 +223,13 @@ docker compose run --rm -e MONGODB_URI=mongodb://mongo:27017 backend python -m a
 | all together | All four |
 
 Results go to `backend/data/exit_comparison.csv`. News-based selling is not included because it cannot be backtested fairly.
+
+### Slower momentum test
+
+```
+docker compose build backend
+docker compose run --rm -e MONGODB_URI=mongodb://mongo:27017 backend python -m app.momentum_research
+```
+
+Monthly: hold the 20 strongest NIFTY 500 stocks by 6 and 12 month return, or cash when NIFTY 50 is below its 200-day average. The table compares it with NIFTY 50 and with the average NIFTY 500 stock. The NIFTY 50 figure leaves out dividends, and using today's stock list for past years flatters the strategy.
+

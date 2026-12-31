@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 import json
@@ -14,7 +15,7 @@ from .db import latest_global_briefing
 from .tracker import build_tracker, signal_cutoff, use_published_picks
 from .scan_manager import start_task, get_state, request_cancel, forget_result
 from .simulation import SimulationRequest, live_simulation, run_simulation
-from .market.calendar import HOLIDAYS, buy_day_range, check_buy_day, is_news_hours, is_tracker_hours
+from .market.calendar import IST, holiday_notice, HOLIDAYS, buy_day_range, check_buy_day, is_news_hours, is_tracker_hours
 
 app = FastAPI(title="NSE Swing Recommendation API", version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
 app.middleware("http")(auth_api.require_login)  # added before CORS, so refusals still carry CORS headers
@@ -109,6 +110,11 @@ def backtest_now():
 
 
 Mode = Literal["forward", "replay"]
+
+
+@app.get("/api/market/notice")
+def market_notice():
+    return {"message": holiday_notice(datetime.now(IST).date())}
 
 
 @app.get("/api/simulation/calendar")
