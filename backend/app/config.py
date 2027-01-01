@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     admin_username: str = "admin"
     admin_password: str = ""  # creates the first admin; never commit a real value
     frontend_origins: str = ""  # comma-separated web addresses allowed to call the API, besides localhost
+    learning_mode: str = "off"  # off | shadow | on (learn from live trades too)
     learning_enabled: bool = True  # rank live picks with the learned model once it has proven itself
     intelligence_filter: bool = True  # leave out stocks with bad news or results due
     analysis_mode: str = "python"  # python | shadow | llm (AI second opinion on picks)
@@ -20,6 +21,15 @@ class Settings(BaseSettings):
     backtest_round_trip_cost_bps: float = Field(default=50, ge=0)
     docker_mongodb_uri: str = ""  # set by docker-compose to the bundled MongoDB service
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("learning_mode")
+    @classmethod
+    def known_learning_mode(cls, value):
+        mode = value.strip().lower() or "off"
+        if mode not in ("off", "shadow", "on"):
+            print(f"Unknown LEARNING_MODE '{value}'; using 'off'.")
+            return "off"
+        return mode
 
     @field_validator("analysis_mode")
     @classmethod

@@ -45,15 +45,17 @@ def _matrix(frame, mean, std):
     return np.nan_to_num(z)  # a missing value counts as average
 
 
-def fit(frame, penalty=50.0):
+def fit(frame, penalty=50.0, weights=None):
     raw = np.array([[np.nan if f.get(k) is None else f[k] for k in FEATURES] for f in frame["features"]], dtype=float)
     mean, std = np.nanmean(raw, axis=0), np.nanstd(raw, axis=0)
     mean, std = np.nan_to_num(mean), np.where(np.nan_to_num(std) > 1e-12, std, 1.0)
     z = _matrix(frame, mean, std)
     y = frame["net"].clip(-8, 8).to_numpy(dtype=float)
-    coef = np.linalg.solve(z.T @ z + penalty * np.eye(len(FEATURES)), z.T @ (y - y.mean()))
+    w = np.ones(len(y)) if weights is None else np.asarray(weights, dtype=float)
+    average = float(np.average(y, weights=w))
+    coef = np.linalg.solve(z.T @ (z * w[:, None]) + penalty * np.eye(len(FEATURES)), z.T @ (w * (y - average)))
     return {"features": list(FEATURES), "mean": mean.tolist(), "std": std.tolist(),
-            "coef": coef.tolist(), "intercept": float(y.mean())}
+            "coef": coef.tolist(), "intercept": average}
 
 
 def predict(model, frame):
@@ -130,6 +132,65 @@ def train(signals, cost_bps, limit):
         "trained_on": int(len(filled)), "weaknesses": weaknesses(filled),
         "model": fit(filled) if active else None,  # once proven, learn from everything
     }
+
+
+LIVE_HALF = 500       # with this many closed live trades, live and simulated history weigh the same
+LIVE_CHECK_FROM = 200  # from here the blended model must also order unseen live trades correctly
+
+
+def _closed(signals, cost_bps):
+    frame = pd.DataFrame([s for s in signals if s.get("matured") and s.get("features") and s.get("filled")])
+    if not frame.empty:
+        frame["net"] = frame["gross_pnl_pct"] - cost_bps / 100
+    return frame
+
+
+def _blended_fit(simulated, live):
+    weight = len(simulated) / LIVE_HALF  # per live trade, so live share = n / (n + LIVE_HALF)
+    both = pd.concat([simulated, live], ignore_index=True)
+    return fit(both, weights=[1.0] * len(simulated) + [weight] * len(live))
+
+
+def blend(signals, live_signals, cost_bps, past_check_passed):
+    """A model trained on simulated and live trades together, leaning on live ones as they accumulate."""
+    simulated, live = _closed(signals, cost_bps), _closed(live_signals, cost_bps)
+    count = len(live)
+    result = {"live_trades": count, "live_share_pct": round(count / (count + LIVE_HALF) * 100, 1), "active": False,
+              "model": None, "live_check": "not enough live trades yet"}
+    if simulated.empty or not count:
+        return {**result, "reason": "No closed live trades yet." if not count else "No simulated history."}
+    result["model"] = _blended_fit(simulated, live)
+    live_ok = True
+    if count >= LIVE_CHECK_FROM:
+        live = live.sort_values("signal_date").reset_index(drop=True)
+        newer = live[live["signal_date"] >= live["signal_date"].iloc[int(count * .75)]]
+        older = live[live["exit_date"] < newer["signal_date"].iloc[0]]
+        ordered = newer.assign(predicted=predict(_blended_fit(simulated, older), newer)).sort_values("predicted")
+        half = len(ordered) // 2
+        live_ok = bool(half and ordered["net"].iloc[half:].mean() > ordered["net"].iloc[:half].mean())
+        result["live_check"] = "passed" if live_ok else "failed"
+    result["active"] = bool(past_check_passed and live_ok)
+    result["reason"] = ("Passed the safety checks." if result["active"] else
+                        "Did not pass the safety checks, so it does not change picks.")
+    return result
+
+
+def choose_model(saved, mode):
+    """The model that may re-rank live picks. Only `on` lets the blended one do it, and only if it passed."""
+    combined = (saved or {}).get("blend") or {}
+    if mode == "on" and combined.get("active") and combined.get("model"):
+        return {"active": True, "model": combined["model"]}
+    return saved
+
+
+def preview(saved, qualified, limit):
+    """What the blended model would put first, whether or not it is allowed to."""
+    combined = (saved or {}).get("blend") or {}
+    if not (combined.get("model") and qualified):
+        return None
+    ranked, _ = apply_learning(qualified, {"active": True, "model": combined["model"]})
+    return {"symbols": [c["symbol"] for c in ranked[:limit]], "live_trades": combined["live_trades"],
+            "live_share_pct": combined["live_share_pct"]}
 
 
 def apply_learning(qualified, learned, enabled=True):

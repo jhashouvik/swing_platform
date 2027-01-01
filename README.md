@@ -204,3 +204,16 @@ A rejection counts only if its confidence is medium or high and it cites a risk 
 Set the variable on both the backend and the worker, with `OPENROUTER_API_KEY`. It applies from the next published scan.
 
 This has not been shown to improve results: an LLM review cannot be backtested fairly. Start with `shadow`, and after enough trades have closed run `python -m app.ai_report` to compare outcomes by verdict before using `llm`.
+
+## Learning from live trades (`LEARNING_MODE`)
+
+Every published pick keeps what was known when it was made. Picks removed by news, results dates or the AI are kept too. The weekly training can then use their outcomes.
+
+| Value | Effect |
+|---|---|
+| `off` (default) | Training uses simulated history only, as before |
+| `shadow` | Also trains on simulated plus live trades and shows what that model would rank first. Picks do not change |
+| `on` | The blended model may re-rank picks, only if it passes the safety checks |
+
+Live trades get weight `n / (n + 500)`: none at 0, half at 500, three quarters at 1,500. The check is the existing one on unseen simulated data; from 200 live trades the model must also order unseen live trades correctly. Set it on the backend and the worker. News scores and AI verdicts are recorded but are not yet model inputs.
+

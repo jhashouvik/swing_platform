@@ -11,7 +11,7 @@ from .tracker import signal_cutoff
 from .intelligence.global_markets import global_snapshot
 from .intelligence.review import review_candidate
 from .intelligence.screen import screen
-from .learning.model import apply_learning
+from .learning.model import apply_learning, choose_model, preview
 from .config import settings
 from .scan_manager import update_progress
 from .market.sentiment import calculate_market_sentiment
@@ -85,8 +85,11 @@ def run_scan(progress_callback=None):
         if index % 25 == 0 or index == len(symbols):
             progress(index, len(symbols), f"Evaluated {index}/{len(symbols)} symbols; {len(qualified)} qualified")
     qualified.sort(key=lambda x: (x["score"], x["rank_value"]), reverse=True)
+    saved_model = latest_model(settings.strategy)
+    learning_preview = (preview(saved_model, qualified, settings.max_recommendations)
+                        if settings.learning_mode != "off" else None)
     qualified, learned_ranking = apply_learning(
-        qualified, latest_model(settings.strategy), settings.learning_enabled)
+        qualified, choose_model(saved_model, settings.learning_mode), settings.learning_enabled)
     progress(len(symbols), len(symbols), "Checking news and results dates for the shortlist")
     try:
         global_context = global_snapshot()
@@ -101,8 +104,9 @@ def run_scan(progress_callback=None):
             candidate, intel, market.get(candidate["symbol"]), market_view)
     selected, left_out = screen(qualified, signal_date, settings.max_recommendations, settings.intelligence_filter,
                                 reviewer=reviewer, enforce_review=mode == "llm")
-    # Keep removed picks with their levels, so app.ai_report can check whether removing them helped.
-    ai_rejected = [item.pop("pick") for item in left_out if "pick" in item]
+    # Keep removed picks with their levels, so reports and learning can check whether removing them helped.
+    removed_picks = [item.pop("pick") for item in left_out if "pick" in item]
+    ai_rejected = [pick for pick in removed_picks if pick.get("removed_by") == "ai"]
     reviews = {item["symbol"]: item.pop("ai_review") for item in selected if "ai_review" in item}
     try:
         graph_result = get_or_load(
@@ -133,7 +137,8 @@ def run_scan(progress_callback=None):
         "qualified_count": len(qualified), "selected_count": len(selected), "capital_inr": settings.capital_inr,
         "market_sentiment": sentiment, "recommendations": recommendations,
         "global_context": global_context, "learned_ranking": learned_ranking, "left_out": left_out,
-        "analysis_mode": mode, "ai_rejected": ai_rejected,
+        "analysis_mode": mode, "ai_rejected": ai_rejected, "removed_picks": removed_picks,
+        "learning_mode": settings.learning_mode, "learning_preview": learning_preview,
         "selection_count": len(recommendations), "daily_locked": True,
         "strategy": settings.strategy, "status": "research_only",
         "pipeline_message": f"{len(qualified)} passed filters; {len(left_out)} left out on checks; {len(recommendations)} published.",

@@ -74,7 +74,9 @@ def screen(candidates, signal_date, wanted, apply_filter=True, inspector=inspect
         intel = inspector(candidate["symbol"], signal_date)
         reason = rejection_reason(intel)
         if reason and apply_filter:
-            left_out.append({"symbol": candidate["symbol"], "reason": reason})
+            # Keep its levels too, to learn later whether removing it was right.
+            left_out.append({"symbol": candidate["symbol"], "reason": reason,
+                             "pick": {**candidate, "intelligence": intel, "removed_by": "news_or_results"}})
             continue
         pick = {**candidate, "intelligence": {**intel, "warning": reason}}
         if reviewer:
@@ -82,7 +84,7 @@ def screen(candidates, signal_date, wanted, apply_filter=True, inspector=inspect
             pick["ai_review"] = review
             if enforce_review and blocks(review):
                 left_out.append({"symbol": candidate["symbol"], "reason": f"AI review: {review['reason']}",
-                                 "pick": pick})
+                                 "pick": {**pick, "removed_by": "ai"}})
                 continue
         selected.append(pick)
     return selected, left_out

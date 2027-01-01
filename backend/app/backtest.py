@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
 from .config import settings
-from .learning.model import train
+from .learning.model import blend, train
 from .market.intraday import IntradayResolver
 from .market.provider import YahooEodProvider, completed_bars
 from .strategy.indicators import calculate_indicators
@@ -276,6 +276,8 @@ def _learn(signals, strategy, cost_bps, limit):
     """Retrain on this history and keep the result in MongoDB."""
     try:
         result = train(signals, cost_bps, limit)
+        if settings.learning_mode != "off":
+            result["blend"] = _blend_with_live(signals, strategy, cost_bps, bool(result.get("active")))
     except Exception as exc:
         print(f"Learning step failed: {exc}")
         return {"active": False, "reason": f"Learning step failed: {str(exc)[:200]}"}
@@ -285,7 +287,21 @@ def _learn(signals, strategy, cost_bps, limit):
     except Exception as exc:
         print(f"Could not save the learned model: {exc}")
         result = {**result, "active": False, "reason": "Could not save the model to MongoDB."}
-    return {k: v for k, v in result.items() if k != "model"}
+    summary = {k: v for k, v in result.items() if k != "model"}
+    if "blend" in summary:
+        summary["blend"] = {k: v for k, v in summary["blend"].items() if k != "model"}
+    return summary
+
+
+def _blend_with_live(signals, strategy, cost_bps, past_check_passed):
+    try:
+        from .learning.live import load_live_signals
+        result = blend(signals, load_live_signals(strategy), cost_bps, past_check_passed)
+        print(f"Live learning: {result['live_trades']} closed live trades, weight {result['live_share_pct']}%")
+        return result
+    except Exception as exc:
+        print(f"Could not learn from live trades: {exc}")
+        return {"active": False, "model": None, "reason": f"Could not read live trades: {str(exc)[:200]}"}
 
 
 def _walk_forward_report(frame, limit, capital_inr, max_positions, cost_bps):
