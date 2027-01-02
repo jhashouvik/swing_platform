@@ -184,3 +184,11 @@ table{font-size:14px}th{color:#666}.note{font-size:14px;color:#666}.cap{text-tra
 .briefing-sections{margin:14px 0 10px;max-width:900px}.briefing-sections h4{margin:12px 0 3px;font:700 13px Manrope;color:#8a6a4a}.briefing-sections p{margin:0;font-size:14px;line-height:1.65;color:#38332e}
 .briefing-news summary{cursor:pointer;font-weight:700;font-size:13px}
 .market-note{margin:10px 0;font-size:13px;line-height:1.6;color:#5c544c}
+.pnl-scroll{display:flex;gap:10px;overflow-x:auto;padding:14px 2px}
+.pnl-month{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pnl-grid{display:grid;grid-template-rows:repeat(7,13px);grid-auto-flow:column;grid-auto-columns:13px;gap:2px}
+.pnl-cell{width:13px;height:13px;padding:0;border:0;border-radius:2px;background:#ececec}
+button.pnl-cell{cursor:pointer}.pnl-cell.chosen{outline:2px solid #222}
+.pnl-cell.even{background:#a8a8a8}
+.pnl-cell.up1{background:#a7e0a9}.pnl-cell.up2{background:#5cc464}.pnl-cell.up3{background:#1f8f2e}
+.pnl-cell.down1{background:#f3adad}.pnl-cell.down2{background:#e46464}.pnl-cell.down3{background:#b91c1c}

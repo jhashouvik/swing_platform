@@ -87,6 +87,21 @@ def clear_simulations(mode: str, owners: list):
     _db["simulations"].delete_many({"mode": {"$in": [mode, None]}, "owner": {"$in": owners}})
 
 
+def replace_pnl_days(owner: str, start: str, end: str, trades: list):
+    _db["pnl_trades"].delete_many({"owner": owner, "date": {"$gte": start, "$lte": end}})
+    if trades:
+        _db["pnl_trades"].insert_many([{**trade, "owner": owner} for trade in trades])
+
+
+def pnl_trades(owner: str):
+    return list(_db["pnl_trades"].find({"owner": owner}, {"_id": 0, "owner": 0}).sort("date", 1))
+
+
+def simulation_owners():
+    return _db["simulations"].distinct("owner", {"mode": "forward"}) + (
+        [None] if _db["simulations"].find_one({"mode": "forward", "owner": None}) else [])
+
+
 def latest_recommendations():
     doc = _recommendations.find_one(sort=[("as_of_date", DESCENDING), ("created_at", DESCENDING)])
     if not doc: return None

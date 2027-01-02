@@ -17,6 +17,7 @@ from typing import Optional
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from . import pnl
 from .backtest import _exit_levels, _market_context, _resolve_day
 from .config import settings
 from .market.calendar import (IST, DATA_SETTLED, MARKET_CLOSE, ORDER_CUTOFF, is_trading_day, next_trading_day,
@@ -173,6 +174,7 @@ def simulate(request, sessions, picks_by_signal_date, bars, start_index, intrada
             closed.append({**position, "sell_price": price, "sell_date": day, "reason": reason, "pnl": pnl})
             events.append({"date": day, "action": "sell", "symbol": position["symbol"], "quantity": position["quantity"],
                            "price": round(price, 2), "charges": charges, "reason": reason,
+                           "buy_price": round(position["buy_price"], 2), "buy_date": position["buy_date"],
                            "pnl": round(pnl, 2), "cash": round(cash, 2)})
             del held[slot]
 
@@ -315,15 +317,21 @@ def _finish(report, request, save, owner):
     return report
 
 
-def run_simulation(request, progress_callback, owner=None):
+def run_simulation(request, progress_callback, owner=None, still_wanted=lambda: True):
     from .db import recommendation_history, save_simulation  # imported late: connects to MongoDB on import
+
+    def save(report):
+        if still_wanted():
+            save_simulation(report)
+            pnl.record(owner, report)
+
     progress = progress_callback
     forward = bool(request.start_date)
     now = datetime.now(IST)
     # A forward run only trusts sets that were on screen before the open they are bought at.
     published = _published_picks(recommendation_history(limit=300), in_time_only=forward)
     if forward and now < datetime.combine(date.fromisoformat(request.start_date), DATA_SETTLED, IST):
-        return _finish(_waiting_report(request, published, now), request, save_simulation, owner)
+        return _finish(_waiting_report(request, published, now), request, save, owner)
     provider = YahooEodProvider()
     fetch = lambda symbols, size=50: provider.fetch_many(symbols, period="2y", chunk_size=size, auto_adjust=False)
 
@@ -396,7 +404,7 @@ def run_simulation(request, progress_callback, owner=None):
         published_days=sum(d in published for d in signal_days), rebuilt_days=len(missing),
         no_pick_days=[sessions[i] for i in range(start, start + len(window)) if sessions[i - 1] not in published] if forward else [],
     )
-    return _finish(report, request, save_simulation, owner)
+    return _finish(report, request, save, owner)
 
 
 LIVE_FROM, LIVE_UNTIL = clock(9, 15), DATA_SETTLED

@@ -4,7 +4,7 @@ import json
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from . import auth, auth_api
+from . import auth, auth_api, pnl
 from .db import latest_recommendations, latest_simulation, clear_simulations, latest_market_snapshot
 from .daily_job import run_scan
 from .backtest import run_backtest
@@ -109,6 +109,12 @@ def backtest_now():
 
 
 Mode = Literal["forward", "replay"]
+
+
+@app.get("/api/pnl")
+def get_pnl(request: Request):
+    """The signed-in person's booked profit and loss, sale by sale."""
+    return {"trades": pnl.history(request.state.user["username"])}
 
 
 @app.get("/api/simulation/calendar")

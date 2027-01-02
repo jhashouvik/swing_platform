@@ -12,6 +12,7 @@ job() { echo "$1 cd /app && /usr/local/bin/python -m $2 >> $(log "$3") 2>&1"; }
   job '15 16 * * 1-5' app.daily_job scan
   job '0 8 * * *' app.intelligence.daily_briefing briefing
   job '0 8 * * 6' app.learning.retrain learn
+  job '30 8,16 * * 1-6' app.pnl pnl
 } | crontab -
 
 echo "Scheduled jobs:"; crontab -l
