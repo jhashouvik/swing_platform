@@ -130,8 +130,8 @@ export default function Simulation({ api }) {
       setRunning(state.running);
       if (!state.running) {
         setBusy('');
-        if (state.status === 'cancelled') { setNotice('Simulation cancelled. Nothing from that run was saved.'); await loadLatest(); }
-        else if (state.status === 'failed') setError(state.error || 'The simulation failed');
+        if (state.status === 'cancelled') { setNotice('Paper trade cancelled. Nothing from that run was saved.'); await loadLatest(); }
+        else if (state.status === 'failed') setError(state.error || 'The paper trade failed');
         else if (state.result) keep(state.result);
         return;
       }
@@ -161,7 +161,7 @@ export default function Simulation({ api }) {
 
   function start(event) {
     event.preventDefault();
-    if (mode === 'forward' && report && !window.confirm('This replaces the running simulation shown below. Use Update to move it forward instead. Start a new one?')) return;
+    if (mode === 'forward' && report && !window.confirm('This replaces the running paper trade shown below. Use Update to move it forward instead. Start a new one?')) return;
     try { localStorage.setItem('simulation', JSON.stringify(form)); } catch { /* not essential */ }
     const body = { ...form, amount: Number(form.amount), stocks: Number(form.stocks), days: Number(form.days),
       brokerage: Number(form.brokerage), slippage_pct: Number(form.slippage_pct), start_date: mode === 'forward' ? form.start_date || null : null };
@@ -173,14 +173,14 @@ export default function Simulation({ api }) {
   }
 
   async function clear() {
-    if (!window.confirm('Delete this simulation result and reset the form?')) return;
+    if (!window.confirm('Delete this paper trade result and reset the form?')) return;
     setError(''); setNotice('');
     try {
       await post(`/api/simulation/clear?mode=${mode}`);
       setReports(all => ({ ...all, [mode]: undefined }));
       setForm({ ...DEFAULTS, start_date: calendar?.earliest || '' });
       try { localStorage.removeItem('simulation'); } catch { /* not essential */ }
-      setNotice('Simulation cleared.');
+      setNotice('Paper trade cleared.');
     } catch (e) { setError(e.message); }
   }
 
@@ -188,7 +188,7 @@ export default function Simulation({ api }) {
     <input value={form[name]} onChange={e => setForm({ ...form, [name]: e.target.value })} {...props} /></label>;
 
   return <section className="backtest-result">
-    <h2>Invest simulation</h2>
+    <h2>Paper trade</h2>
     <div className="tabs filter">{[['forward', 'Start from a date'], ['replay', 'Replay past days']].map(([key, text]) =>
       <button type="button" key={key} className={mode === key ? 'tab active' : 'tab'} onClick={() => { setMode(key); setError(''); setNotice(''); }}>{text}</button>)}</div>
     <p className="note">{mode === 'forward'
@@ -208,7 +208,7 @@ export default function Simulation({ api }) {
       {running && <button type="button" className="plain-btn" onClick={cancel}>Cancel</button>}
       {!busy && <button type="button" className="plain-btn" onClick={clear}>Clear</button>}
     </form>
-    {busy && <div className="task-status"><b>Simulation:</b> {busy}</div>}
+    {busy && <div className="task-status"><b>Paper trade:</b> {busy}</div>}
     {error && <div className="error">{error}</div>}
     {notice && <div className="task-status" role="status">{notice}{report && ' The result below is from an earlier run.'}</div>}
     {running_forward && live?.reason && <p className="note">Live view: {live.reason}</p>}

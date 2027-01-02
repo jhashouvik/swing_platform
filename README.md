@@ -142,7 +142,7 @@ The API has no login, so anyone with the address can start scans and backtests. 
 
 ## Invest simulation
 
-The **Simulation** tab moves paper money through the picks. It has two modes.
+The **Paper Trade** tab moves paper money through the picks. It has two modes.
 
 - **Start from a date:** pick a first buy day that has not opened yet (the calendar blocks passed openings,
   weekends and NSE holidays). It buys with the picks saved from the close before that day, waits until they

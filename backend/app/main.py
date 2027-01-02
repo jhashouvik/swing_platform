@@ -145,7 +145,7 @@ def get_live_simulation(request: Request):
 def _start_simulation(simulation, request):
     name = request.state.user["username"]
     state = start_task("simulation", lambda progress_callback: run_simulation(simulation, progress_callback, name), owner=name)
-    if not state["accepted"]: raise HTTPException(status_code=409, detail="A scan, backtest or simulation is already running. Try again in a few minutes.")
+    if not state["accepted"]: raise HTTPException(status_code=409, detail="A scan, backtest or paper trade is already running. Try again in a few minutes.")
     return state
 
 
@@ -164,7 +164,7 @@ def update_simulation(request: Request):
     """Move the saved forward run on, with the settings and first buy day it started with."""
     saved = latest_simulation("forward", _owners(request))
     if not saved:
-        raise HTTPException(status_code=404, detail="There is no saved simulation to update.")
+        raise HTTPException(status_code=404, detail="There is no saved paper trade to update.")
     return _start_simulation(SimulationRequest(**saved["request"]), request)
 
 
@@ -181,7 +181,7 @@ def cancel_simulation(request: Request):
 @app.post("/api/simulation/clear")
 def clear_simulation(request: Request, mode: Mode = "forward"):
     if _mine_is_running(request):
-        raise HTTPException(status_code=409, detail="Cancel the running simulation first.")
+        raise HTTPException(status_code=409, detail="Cancel the running paper trade first.")
     clear_simulations(mode, _owners(request))
     forget_result("simulation", request.state.user["username"])
     return {"cleared": True}

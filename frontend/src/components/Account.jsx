@@ -52,7 +52,7 @@ export default function Account({ api, user, showAdmin = false, onBack }) {
       {notice && <div className="task-status" role="status">{notice}</div>}
       {admin && <>
         <section className="board backtest-result"><h2>User management</h2>
-          <p className="note"><b>Admin</b>: everything, including running scans and backtests and managing users. <b>User</b>: views the dashboard and runs their own simulation.</p>
+          <p className="note"><b>Admin</b>: everything, including running scans and backtests and managing users. <b>User</b>: views the dashboard and does their own paper trading.</p>
           <form className="sim-form" onSubmit={addUser}>
             <label><span>Username</span><input value={fresh.username} onChange={e => setFresh({ ...fresh, username: e.target.value })} autoComplete="off" required minLength={3} /></label>
             <label><span>Password</span><input type="password" value={fresh.password} onChange={e => setFresh({ ...fresh, password: e.target.value })} autoComplete="new-password" required minLength={8} /></label>

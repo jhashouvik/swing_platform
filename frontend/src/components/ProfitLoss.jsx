@@ -61,7 +61,7 @@ export default function ProfitLoss({ api }) {
 
   return <section className="backtest-result">
     <h2>Daily profit and loss</h2>
-    <p className="note">Paper trades from your <b>Start from a date</b> simulation, on picks that were really shown. A day is coloured only when something was sold, after charges. It fills by itself after market close.</p>
+    <p className="note">From your <b>Start from a date</b> run in Paper Trade, on picks that were really shown. A day is coloured only when something was sold, after charges. It fills by itself after market close.</p>
     {error && <div className="error">{error}</div>}
     <div className="backtest-grid">
       <div><small>Current profit streak</small><b>{current.length} days</b><small>{span(current)}</small></div>
@@ -79,7 +79,7 @@ export default function ProfitLoss({ api }) {
       })}</div>
       <small>{month.name}</small>
     </div>)}</div>
-    {days.length === 0 && <p className="note">Nothing sold yet. Start a simulation from a date in the <b>Simulation</b> tab.</p>}
+    {days.length === 0 && <p className="note">Nothing sold yet. Use <b>Start from a date</b> in the <b>Paper Trade</b> tab.</p>}
     {picked ? <>
       <h3>{pretty(picked.date)} · <span className={picked.pnl < 0 ? 'loss' : 'gain'}>{rupees(picked.pnl)}</span></h3>
       <div className="table-wrap"><table>
